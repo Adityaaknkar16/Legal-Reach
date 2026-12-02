@@ -5,6 +5,7 @@ import { protect } from '../middleware/authMiddleware.js';
 import upload from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
+import { generateRoomKey, decryptMessage } from '../utils/cryptoUtils.js';
 
 const router = express.Router();
 
@@ -51,7 +52,20 @@ router.get('/history/:userId', protect, async (req, res) => {
       ]
     }).sort({ createdAt: 1 });
 
-    res.json(messages);
+    const formattedMessages = messages.map((msg) => {
+      const obj = msg.toObject();
+      // Leave true E2EE messages encrypted for the client; decrypt server-encrypted fallback messages
+      if (!obj.isE2EE && obj.isEncrypted && obj.encrypted && obj.iv && obj.authTag && obj.message === '[Encrypted]') {
+        const roomKey = generateRoomKey(obj.sender.toString(), obj.receiver.toString());
+        const decrypted = decryptMessage({ encrypted: obj.encrypted, iv: obj.iv, authTag: obj.authTag }, roomKey);
+        if (decrypted !== null) {
+          obj.message = decrypted;
+        }
+      }
+      return obj;
+    });
+
+    res.json(formattedMessages);
   } catch (error) {
     console.error('Chat history error:', error);
     res.status(500).json({ error: error.message });

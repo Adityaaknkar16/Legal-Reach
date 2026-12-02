@@ -16,6 +16,7 @@ import {
   AlertCircle, 
   CheckCircle2 
 } from 'lucide-react';
+import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
 import './ServicePage.css';
 
 const socket = io("http://localhost:3000", {
@@ -70,10 +71,14 @@ const ServicePage = () => {
   }, []);
 
   useEffect(() => {
-    if (selectedChat) {
+    if (selectedChat && user?._id) {
+      const token = localStorage.getItem('token');
+      if (token && socket.auth?.token !== token) {
+        socket.auth = { token };
+        socket.disconnect().connect();
+      }
       socket.emit("join_room", user._id);
       
-      const token = localStorage.getItem('token');
       fetch(`http://localhost:3000/api/chat/history/${selectedChat._id}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -81,8 +86,19 @@ const ServicePage = () => {
         }
       })
         .then((res) => res.json())
-        .then((data) => setChatMessages(data))
+        .then((data) => setChatMessages(Array.isArray(data) ? data : []))
         .catch((err) => console.log("Error fetching chat history:", err));
+
+      const handleReceiveMessage = (data) => {
+        if (data.sender === selectedChat._id || data.sender === user._id) {
+          setChatMessages((prev) => [...prev, data]);
+        }
+      };
+
+      socket.on("receive_message", handleReceiveMessage);
+      return () => {
+        socket.off("receive_message", handleReceiveMessage);
+      };
     }
   }, [selectedChat, user?._id]);
 
@@ -106,15 +122,19 @@ const ServicePage = () => {
       socket.off("incoming_call");
       socket.off("incoming_call_notification");
     };
-  }, [user, navigate]);
+  }, [user?._id, navigate]);
 
   const sendMessage = async () => {
     if (chatMessage.trim() === "" || !selectedChat) return;
 
+    const roomKey = generateRoomKey(user._id, selectedChat._id);
+    const encryptedText = encryptMessage(chatMessage, roomKey);
+
     const messageData = {
       sender: user._id,
       receiver: selectedChat._id,
-      message: chatMessage,
+      message: encryptedText,
+      isE2EE: true,
       createdAt: new Date()
     };
 
@@ -140,11 +160,14 @@ const ServicePage = () => {
 
       const { fileUrl, fileName, fileType } = res.data;
       const isImg = fileType?.startsWith('image/');
+      const roomKey = generateRoomKey(user._id, selectedChat._id);
+      const plainLabel = isImg ? 'Shared an image' : `Shared document: ${fileName}`;
 
       const messageData = {
         sender: user._id,
         receiver: selectedChat._id,
-        message: isImg ? '📷 Shared an image' : `📎 Shared document: ${fileName}`,
+        message: encryptMessage(plainLabel, roomKey),
+        isE2EE: true,
         fileUrl,
         fileName,
         fileType,
@@ -376,7 +399,7 @@ const ServicePage = () => {
                         )}
                       </div>
                     )}
-                    <p>{msg.message}</p>
+                    <p>{decryptMessage(msg.message, generateRoomKey(user?._id, selectedChat?._id))}</p>
                     <span className="time">{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
                 </div>

@@ -10,29 +10,29 @@
 
 ---
 
-## 🔗 Repository Information
+## Repository Information
 
 - **GitHub Repository**: [https://github.com/Adityaaknkar16/Legal-Reach.git](https://github.com/Adityaaknkar16/Legal-Reach.git)
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
-### ⚖️ For Clients
+### For Clients
 - **Find Verified Lawyers**: Browse verified attorneys filtered by legal specialization (Criminal, Civil, Corporate, Family, Intellectual Property, Cyber Law), location, experience, and consultation fees.
 - **Instant Consultation Booking**: Schedule voice, video, or in-person consultation slots directly from the advocate's availability calendar.
 - **HD Audio/Video Calling**: Low-latency 1-on-1 legal consultations powered by **ZEGOCLOUD UIKit** with screen-sharing and microphone/camera toggles.
 - **Real-Time Encrypted Chat**: In-app secure text messaging with lawyers, file attachment uploads, and consultation summaries via Socket.io.
 - **Case Tracking & History**: Maintain comprehensive records of legal consultations, notes, advice, and billing invoices.
 
-### 💼 For Lawyers / Advocates
+### For Lawyers / Advocates
 - **Professional Practice Profile**: Showcase bar council credentials, experience years, court jurisdictions, bio, and hourly consultation fees.
 - **Appointment Management Dashboard**: Accept, reschedule, or decline incoming consultation requests with instant notifications.
 - **Virtual Chamber**: Host secure video hearings with clients, review shared documents live, and issue digital legal summaries.
 
 ---
 
-## 🛠️ Tech Stack & Architecture
+## Tech Stack & Architecture
 
 ### Backend
 - **Framework**: Node.js & Express.js
@@ -51,7 +51,7 @@
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
 LegalReach/
@@ -80,7 +80,7 @@ LegalReach/
 
 ---
 
-## ⚙️ Environment Variables
+## Environment Variables
 
 ### Backend (`backend/.env`)
 ```env
@@ -94,7 +94,7 @@ CLIENT_URL=http://localhost:5173
 
 ---
 
-## 🚀 Installation & Setup
+## Installation & Setup
 
 ### 1. Prerequisites
 - Node.js (v18 or higher)
@@ -120,7 +120,7 @@ The client application runs at `http://localhost:5173`.
 
 ---
 
-## 📡 Key API Endpoints
+## Key API Endpoints
 
 | Method | Endpoint | Description |
 |:---|:---|:---|

@@ -94,7 +94,7 @@ const mongoDBOptions = {
 mongoose
   .connect(process.env.MONGO_URI, mongoDBOptions)
   .then(async () => {
-    console.log("✓ MongoDB Connected");
+    console.log("MongoDB Connected");
     try {
       const adminEmail = process.env.ADMIN_EMAIL || "admin@legalreach.com";
       const existingAdmin = await User.findOne({ email: adminEmail });
@@ -109,7 +109,7 @@ mongoose
           verificationStatus: "approved",
         });
         console.log(
-          `👑 Default Admin account created: ${adminEmail}`,
+          `Default Admin account created: ${adminEmail}`,
         );
       } else {
         // Ensure role is admin and verified
@@ -118,7 +118,7 @@ mongoose
           existingAdmin.isVerified = true;
           existingAdmin.verificationStatus = "approved";
           await existingAdmin.save();
-          console.log("👑 Updated existing account to Admin role");
+          console.log("Updated existing account to Admin role");
         }
       }
     } catch (seedErr) {
@@ -126,7 +126,7 @@ mongoose
     }
   })
   .catch((err) => {
-    console.error("✗ MongoDB Connection Failed:");
+    console.error("MongoDB Connection Failed:");
     console.error("  Error:", err.message);
     if (err.reason) {
       console.error("  Reason:", err.reason.type);
@@ -155,13 +155,35 @@ io.on("connection", (socket) => {
         return;
       }
 
+      if (data.isE2EE) {
+        // End-to-End Encrypted: server stores and relays ciphertext only, never plaintext
+        const messageToSave = {
+          sender: data.sender,
+          receiver: data.receiver,
+          message: data.message,
+          fileUrl: data.fileUrl || null,
+          fileType: data.fileType || null,
+          fileName: data.fileName || null,
+          isEncrypted: true,
+          isE2EE: true,
+          createdAt: data.createdAt || new Date(),
+        };
+
+        const newMessage = new Message(messageToSave);
+        await newMessage.save();
+
+        io.to(data.receiver).emit("receive_message", messageToSave);
+        return;
+      }
+
+      // Fallback server-side encryption when client payload is not E2EE
       const roomKey = generateRoomKey(data.sender, data.receiver);
-      const encryptedData = encryptMessage(data.message, roomKey);
+      const encryptedData = encryptMessage(data.message || "", roomKey);
 
       const messageToSave = {
         sender: data.sender,
         receiver: data.receiver,
-        message: data.message,
+        message: "[Encrypted]",
         fileUrl: data.fileUrl || null,
         fileType: data.fileType || null,
         fileName: data.fileName || null,
@@ -169,6 +191,7 @@ io.on("connection", (socket) => {
         iv: encryptedData.iv,
         authTag: encryptedData.authTag,
         isEncrypted: true,
+        isE2EE: false,
         createdAt: data.createdAt || new Date(),
       };
 
@@ -180,6 +203,7 @@ io.on("connection", (socket) => {
         encrypted: encryptedData.encrypted,
         iv: encryptedData.iv,
         authTag: encryptedData.authTag,
+        isE2EE: false,
       });
     } catch (err) {
       console.log("Message save error:", err);

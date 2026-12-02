@@ -13,7 +13,8 @@ import {
   ExternalLink, 
   Clock, 
   ArrowLeft, 
-  AlertCircle 
+  AlertCircle,
+  Lock
 } from 'lucide-react';
 import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
 import './ChatPage.css';
@@ -100,7 +101,7 @@ const ChatPage = () => {
           socketRef.current.disconnect();
         }
     };
-  }, [receiverId, user, navigate, token]);
+  }, [receiverId, user?._id, navigate, token]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -109,10 +110,14 @@ const ChatPage = () => {
   const sendMessage = async () => {
     if (message.trim() === "" || !isConnected) return;
 
+    const activeKey = roomKey || generateRoomKey(user._id, receiverId);
+    const encryptedText = encryptMessage(message, activeKey);
+
     const messageData = {
       sender: user._id,
       receiver: receiverId,
-      message: message,
+      message: encryptedText,
+      isE2EE: true,
       createdAt: new Date()
     };
 
@@ -139,11 +144,14 @@ const ChatPage = () => {
 
       const { fileUrl, fileName, fileType } = res.data;
       const isImg = fileType?.startsWith('image/');
+      const activeKey = roomKey || generateRoomKey(user._id, receiverId);
+      const plainLabel = isImg ? 'Shared an image' : `Shared document: ${fileName}`;
 
       const messageData = {
         sender: user._id,
         receiver: receiverId,
-        message: isImg ? 'Shared an image' : `Shared document: ${fileName}`,
+        message: encryptMessage(plainLabel, activeKey),
+        isE2EE: true,
         fileUrl,
         fileName,
         fileType,
@@ -216,7 +224,12 @@ const ChatPage = () => {
         </button>
         <div className="user-info">
             <div className="avatar">{receiverName?.charAt(0).toUpperCase()}</div>
-            <h3>{receiverName}</h3>
+            <div>
+              <h3 style={{ margin: 0 }}>{receiverName}</h3>
+              <span style={{ fontSize: '11px', color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Lock size={11} color="#22c55e" /> End-to-End Encrypted
+              </span>
+            </div>
             {isConnected && (
               <span style={{ 
                 width: '9px', 
@@ -283,7 +296,7 @@ const ChatPage = () => {
                   )}
                 </div>
               )}
-              <p>{msg.message}</p>
+              <p>{decryptMessage(msg.message, roomKey || generateRoomKey(user?._id, receiverId))}</p>
               <span className="time">{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
           </div>

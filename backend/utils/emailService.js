@@ -26,10 +26,10 @@ export const sendEmailAlert = async ({ to, subject, html, text }) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✉️ Email alert sent to ${to}: ${subject} [ID: ${info.messageId}]`);
+    console.log(`Email alert sent to ${to}: ${subject} [ID: ${info.messageId}]`);
     return { success: true, messageId: info.messageId };
   } catch (error) {
-    console.error(`❌ Failed to send email alert to ${to}:`, error.message);
+    console.error(`Failed to send email alert to ${to}:`, error.message);
     // Return false without throwing so background email errors don't fail user requests
     return { success: false, error: error.message };
   }
