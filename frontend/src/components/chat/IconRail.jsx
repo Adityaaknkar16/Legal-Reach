@@ -1,0 +1,123 @@
+import React from 'react';
+import {
+  Scale,
+  Home,
+  Plus,
+  Calendar,
+  MessageSquare,
+  FileText,
+  Settings
+} from 'lucide-react';
+
+/**
+ * Vertical icon navigation rail (desktop) and compact bottom bar (mobile).
+ * @param {Object} props
+ * @param {string} [props.activeTab='messages'] - Currently highlighted nav key.
+ * @param {{ name?: string, role?: string, profilePic?: string } | null} props.user - Authenticated user summary.
+ * @param {(path: string) => void} props.onNavigate - Route navigation handler.
+ * @param {boolean} [props.mobile=false] - Renders bottom bar layout when true.
+ */
+const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) => {
+  const dashboardPath = user?.role === 'lawyer' ? '/lawyer-dashboard' : '/user-dashboard';
+  const navItems = [
+    { key: 'home', label: 'Home', Icon: Home, path: '/' },
+    { key: 'new', label: 'New Consultation', Icon: Plus, path: '/find-lawyers' },
+    { key: 'calendar', label: 'Appointments', Icon: Calendar, path: dashboardPath },
+    { key: 'messages', label: 'Messages', Icon: MessageSquare, path: '/chat' }
+  ];
+
+  const initials = (user?.name || 'U').trim().charAt(0).toUpperCase();
+
+  if (mobile) {
+    return (
+      <nav className="lr-mobile-bottom-nav" aria-label="Chat navigation">
+        {navItems.map(({ key, label, Icon, path }) => (
+          <button
+            key={key}
+            type="button"
+            className={`lr-rail-btn ${activeTab === key ? 'is-active' : ''}`}
+            onClick={() => onNavigate(path)}
+            aria-label={label}
+            title={label}
+          >
+            <Icon size={18} />
+          </button>
+        ))}
+        <button
+          type="button"
+          className="lr-rail-btn"
+          onClick={() => onNavigate('/edit-profile')}
+          aria-label="Settings"
+          title="Settings"
+        >
+          <Settings size={18} />
+        </button>
+      </nav>
+    );
+  }
+
+  return (
+    <aside className="lr-icon-rail" aria-label="Primary navigation">
+      <button
+        type="button"
+        className="lr-rail-logo"
+        onClick={() => onNavigate('/')}
+        aria-label="LegalReach Home"
+        title="LegalReach"
+      >
+        <Scale size={20} />
+      </button>
+
+      <div className="lr-rail-group">
+        {navItems.map(({ key, label, Icon, path }) => (
+          <button
+            key={key}
+            type="button"
+            className={`lr-rail-btn ${activeTab === key ? 'is-active' : ''}`}
+            onClick={() => onNavigate(path)}
+            aria-label={label}
+            title={label}
+          >
+            <Icon size={18} />
+          </button>
+        ))}
+      </div>
+
+      <div className="lr-rail-group">
+        <button
+          type="button"
+          className="lr-rail-btn"
+          onClick={() => onNavigate(dashboardPath)}
+          aria-label="Invoices and Case Documents"
+          title="Case Documents & Invoices"
+        >
+          <FileText size={18} />
+        </button>
+        <button
+          type="button"
+          className="lr-rail-btn"
+          onClick={() => onNavigate('/edit-profile')}
+          aria-label="Account Settings"
+          title="Account Settings"
+        >
+          <Settings size={18} />
+        </button>
+        <button
+          type="button"
+          className="lr-rail-avatar"
+          onClick={() => onNavigate('/edit-profile')}
+          aria-label="Profile"
+          title={user?.name || 'Profile'}
+        >
+          {user?.profilePic ? (
+            <img src={user.profilePic} alt={user.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          ) : (
+            initials
+          )}
+        </button>
+      </div>
+    </aside>
+  );
+};
+
+export default IconRail;

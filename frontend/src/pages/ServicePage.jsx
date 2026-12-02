@@ -17,6 +17,7 @@ import {
   CheckCircle2 
 } from 'lucide-react';
 import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
+import { ServiceSkeleton, ChatHistorySkeleton } from '../components/Skeleton';
 import './ServicePage.css';
 
 const socket = io("http://localhost:3000", {
@@ -32,6 +33,7 @@ const ServicePage = () => {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatMessage, setChatMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [loadingChat, setLoadingChat] = useState(false);
   const [incomingCall, setIncomingCall] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
@@ -79,6 +81,7 @@ const ServicePage = () => {
       }
       socket.emit("join_room", user._id);
       
+      setLoadingChat(true);
       fetch(`http://localhost:3000/api/chat/history/${selectedChat._id}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -87,7 +90,8 @@ const ServicePage = () => {
       })
         .then((res) => res.json())
         .then((data) => setChatMessages(Array.isArray(data) ? data : []))
-        .catch((err) => console.log("Error fetching chat history:", err));
+        .catch((err) => console.log("Error fetching chat history:", err))
+        .finally(() => setLoadingChat(false));
 
       const handleReceiveMessage = (data) => {
         if (data.sender === selectedChat._id || data.sender === user._id) {
@@ -277,7 +281,7 @@ const ServicePage = () => {
   };
 
   if (loading) {
-    return <div className="service-wrapper"><div className="service-container"><p>Loading...</p></div></div>;
+    return <ServiceSkeleton />;
   }
 
   return (
@@ -358,7 +362,10 @@ const ServicePage = () => {
           </div>
 
           <div className="chat-messages-sidebar">
-            {chatMessages.map((msg, index) => (
+            {loadingChat ? (
+              <ChatHistorySkeleton count={4} />
+            ) : (
+              chatMessages.map((msg, index) => (
               msg.isSystemMessage ? (
                 <div key={index} className="system-message">
                   <p>{msg.message}</p>
@@ -404,7 +411,8 @@ const ServicePage = () => {
                   </div>
                 </div>
               )
-            ))}
+            ))
+            )}
             {uploading && (
               <div className="message-row my-message">
                 <div className="bubble" style={{ opacity: 0.8, fontStyle: 'italic', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>

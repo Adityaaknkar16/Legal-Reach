@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import { LawyerCardSkeleton } from '../components/Skeleton';
 import './FindLawyers.css';
 
 const FindLawyers = () => {
@@ -112,7 +113,7 @@ const FindLawyers = () => {
         </div>
         
         {loading ? (
-          <div className="loading">Loading lawyers...</div>
+          <LawyerCardSkeleton count={6} />
         ) : (
           <div className="results-grid">
             {filteredLawyers.map(lawyer => (

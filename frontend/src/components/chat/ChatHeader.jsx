@@ -1,0 +1,129 @@
+import React from 'react';
+import {
+  ArrowLeft,
+  Pin,
+  Image as ImageIcon,
+  FileText,
+  Phone,
+  Video,
+  Lock
+} from 'lucide-react';
+
+/**
+ * Active chat header displaying peer presence, security status, and consultation actions.
+ * @param {Object} props
+ * @param {Object} props.peer - Selected conversation partner.
+ * @param {() => void} props.onBack - Mobile back handler.
+ * @param {() => void} props.onTogglePin - Pins or unpins current conversation.
+ * @param {boolean} [props.mediaActive=false] - Highlights shared media filter button when active.
+ * @param {() => void} props.onOpenMedia - Opens shared media filter/modal.
+ * @param {() => void} props.onOpenDocs - Opens shared documents/vault.
+ * @param {() => void} props.onStartVoiceCall - Initiates audio call.
+ * @param {() => void} props.onStartVideoCall - Initiates ZEGOCLOUD video call.
+ */
+const ChatHeader = ({
+  peer,
+  onBack,
+  onTogglePin,
+  mediaActive = false,
+  onOpenMedia,
+  onOpenDocs,
+  onStartVoiceCall,
+  onStartVideoCall
+}) => {
+  const initial = (peer?.name || 'U').trim().charAt(0).toUpperCase();
+  const statusLabel = peer?.online ? 'Online' : peer?.lastSeen || 'Offline';
+
+  return (
+    <header className="lr-chat-header">
+      <div className="lr-header-peer">
+        <button
+          type="button"
+          className="lr-header-icon-btn lr-mobile-back"
+          onClick={onBack}
+          aria-label="Back to conversations"
+          title="Back"
+        >
+          <ArrowLeft size={18} />
+        </button>
+
+        <div className="lr-avatar-wrap">
+          <div className="lr-avatar-circle">
+            {peer?.profilePic ? <img src={peer.profilePic} alt={peer.name} /> : initial}
+          </div>
+          {peer?.online && <span className="lr-online-dot" />}
+        </div>
+
+        <div style={{ minWidth: 0 }}>
+          <h2 className="lr-header-title">{peer?.name}</h2>
+          <div className="lr-header-status">
+            <span
+              style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background: peer?.online ? 'var(--lr-green)' : 'var(--lr-grey-400)',
+                display: 'inline-block'
+              }}
+            />
+            <span>{statusLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--lr-grey-500)' }}>
+              <Lock size={11} color="#3fbf6a" /> E2EE
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="lr-header-actions">
+        <button
+          type="button"
+          className={`lr-header-icon-btn ${peer?.pinned ? 'is-pinned' : ''}`}
+          onClick={onTogglePin}
+          aria-label={peer?.pinned ? 'Unpin conversation' : 'Pin conversation'}
+          title={peer?.pinned ? 'Unpin chat' : 'Pin chat'}
+        >
+          <Pin size={16} />
+        </button>
+        <button
+          type="button"
+          className={`lr-header-icon-btn ${mediaActive ? 'is-pinned' : ''}`}
+          onClick={onOpenMedia}
+          aria-label="Shared media"
+          title={mediaActive ? 'Show all messages' : 'Filter shared media'}
+        >
+          <ImageIcon size={16} />
+        </button>
+        <button
+          type="button"
+          className="lr-header-icon-btn"
+          onClick={onOpenDocs}
+          aria-label="Case documents"
+          title="Case Documents Vault"
+        >
+          <FileText size={16} />
+        </button>
+        <button
+          type="button"
+          className="lr-header-icon-btn"
+          onClick={onStartVoiceCall}
+          aria-label="Start voice call"
+          title="Voice call"
+        >
+          <Phone size={16} />
+        </button>
+        <button
+          type="button"
+          className="lr-header-icon-btn"
+          onClick={onStartVideoCall}
+          aria-label="Start video call"
+          title="Video call"
+        >
+          <Video size={16} />
+        </button>
+      </div>
+    </header>
+  );
+};
+
+export default ChatHeader;

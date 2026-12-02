@@ -1,0 +1,135 @@
+import React from 'react';
+import { Check, CheckCheck, Calendar, Clock } from 'lucide-react';
+import VoiceMessage from './VoiceMessage';
+import SummaryCard from './SummaryCard';
+import AttachmentGrid from './AttachmentGrid';
+
+/**
+ * Renders a single message bubble in any supported message type.
+ * @param {Object} props
+ * @param {Object} props.message - Normalized message object.
+ * @param {boolean} props.isMine - True when sent by the current user.
+ * @param {boolean} props.showAvatar - Shows peer avatar for the first item in a received group.
+ * @param {boolean} props.showFooter - Shows timestamp and delivery tick at the end of a group.
+ * @param {Object} [props.peer] - Conversation peer metadata.
+ * @param {string} props.displayText - Decrypted message text.
+ * @param {boolean} props.isLawyer - Enables Accept / Reschedule actions on appointment cards.
+ * @param {(apptId: string, status: string) => void} [props.onAppointmentAction] - Appointment status handler.
+ * @param {(msg: Object) => void} [props.onRetry] - Retries failed optimistic message.
+ */
+const MessageBubble = ({
+  message,
+  isMine,
+  showAvatar,
+  showFooter,
+  peer,
+  displayText,
+  isLawyer,
+  onAppointmentAction,
+  onRetry
+}) => {
+  const peerInitial = (peer?.name || 'U').trim().charAt(0).toUpperCase();
+  const timeStr = message.createdAt
+    ? new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '';
+
+  const renderContent = () => {
+    if (message.type === 'voice' && message.audioUrl) {
+      return <VoiceMessage audioUrl={message.audioUrl} duration={message.duration} />;
+    }
+    if (message.type === 'summary') {
+      return <SummaryCard text={displayText} stats={message.stats} />;
+    }
+    if (message.type === 'attachments' && message.attachments?.length > 0) {
+      return <AttachmentGrid caption={displayText} attachments={message.attachments} />;
+    }
+    if (message.type === 'appointment' && message.appointmentData) {
+      const appt = message.appointmentData;
+      return (
+        <div className={`lr-bubble ${isMine ? 'is-sent' : 'is-received'}`} style={{ minWidth: '240px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, marginBottom: '6px' }}>
+            <Calendar size={15} />
+            <span>{appt.title || 'Consultation Appointment'}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', opacity: 0.85, marginBottom: '8px' }}>
+            <Clock size={13} />
+            <span>{appt.date} at {appt.time}</span>
+          </div>
+          {displayText && <div style={{ fontSize: '13px', marginBottom: '8px' }}>{displayText}</div>}
+          {isLawyer && appt.status === 'pending' ? (
+            <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+              <button
+                type="button"
+                className="lr-demo-toggle active"
+                onClick={() => onAppointmentAction?.(appt.appointmentId, 'confirmed')}
+              >
+                Accept
+              </button>
+              <button
+                type="button"
+                className="lr-demo-toggle"
+                onClick={() => onAppointmentAction?.(appt.appointmentId, 'cancelled')}
+              >
+                Reschedule
+              </button>
+            </div>
+          ) : (
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--lr-green)', textTransform: 'uppercase' }}>
+              {appt.status || 'pending'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className={`lr-bubble ${isMine ? 'is-sent' : 'is-received'} ${message.sendFailed ? 'is-failed' : ''}`}>
+        {displayText}
+      </div>
+    );
+  };
+
+  return (
+    <div className={`lr-msg-group-row ${isMine ? 'is-mine' : ''}`}>
+      {!isMine && (
+        <div className="lr-msg-avatar-slot">
+          {showAvatar && (
+            <div className="lr-msg-mini-avatar">
+              {peer?.profilePic ? (
+                <img src={peer.profilePic} alt={peer.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                peerInitial
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="lr-msg-bubble-col">
+        {renderContent()}
+
+        {(showFooter || message.sendFailed) && (
+          <div className="lr-msg-footer">
+            <span>{timeStr}</span>
+            {isMine && !message.sendFailed && (
+              message.status === 'read' ? (
+                <CheckCheck size={14} color="#3fbf6a" aria-label="Read" />
+              ) : message.status === 'delivered' ? (
+                <CheckCheck size={14} color="#8e9892" aria-label="Delivered" />
+              ) : (
+                <Check size={14} color="#8e9892" aria-label="Sent" />
+              )
+            )}
+            {message.sendFailed && (
+              <button type="button" className="lr-retry-btn" onClick={() => onRetry?.(message)}>
+                Failed · Retry
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default MessageBubble;

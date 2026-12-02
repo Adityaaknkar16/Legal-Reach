@@ -1,123 +1,169 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Scale, User } from 'lucide-react';
+import { User, LogOut, Menu, X, ArrowUpRight } from 'lucide-react';
+import './Navbar.css';
 
 const Navbar = () => {
   const navigate = useNavigate();
-  const location = useLocation(); 
-  
-  const user = JSON.parse(localStorage.getItem('user'));
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const user = JSON.parse(localStorage.getItem('user') || 'null');
   const token = localStorage.getItem('token');
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    setMenuOpen(false);
     navigate('/login');
   };
 
-  return (
-    <nav style={styles.nav}>
-      <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <Scale size={24} color="#3b82f6" />
-        <h2 style={styles.logo}>
-          <span style={{ color: 'white' }}>Legal</span>
-          <span style={{ color: '#3b82f6' }}>Reach</span>
-        </h2>
-      </Link>
-      
-      <div style={styles.links}>
-        <Link to="/" style={styles.link}>Home</Link>
-        <Link to="/find-lawyers" style={styles.link}>Find Lawyers</Link>
-        <Link to="/service" style={styles.link}>Services</Link>
-        {token && user && user.role === 'lawyer' && (
-          <Link to="/lawyer-dashboard" style={styles.link}>Lawyer Dashboard</Link>
-        )}
-        {token && user && user.role === 'client' && (
-          <Link to="/user-dashboard" style={styles.link}>My Dashboard</Link>
-        )}
-        {token && user && user.role === 'admin' && (
-          <Link to="/admin-panel" style={styles.link}>Admin Panel</Link>
-        )}
-        <Link to="/about" style={styles.link}>About Us</Link>
-      </div>
+  const isActive = (path) => location.pathname === path;
 
-      <div style={styles.auth}>
-        {token && user ? (
-          <>
-            <Link to="/edit-profile" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#e2e8f0', textDecoration: 'none', marginRight: '14px', fontSize: '14px', fontWeight: '500' }} title="Edit Profile">
-              {user.profilePic ? (
-                <img src={user.profilePic} alt="avatar" style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #3b82f6' }} />
-              ) : (
-                <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <User size={16} color="#94a3b8" />
-                </div>
-              )}
-              <span>{user.name}</span>
-            </Link>
-            <button onClick={handleLogout} style={styles.logoutBtn}>Logout</button>
-          </>
-        ) : (
-          <>
-            <Link to="/login" style={styles.link}>Login</Link>
-            <Link to="/signup" style={styles.signupBtn}>Sign Up</Link>
-          </>
-        )}
-      </div>
-    </nav>
-  );
-};
+  const navItems = [
+    { label: 'Home', path: '/' },
+    { label: 'Find Lawyers', path: '/find-lawyers' },
+    { label: 'Services', path: '/service' }
+  ];
 
-const styles = {
-  nav: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: '15px 50px',
-    backgroundColor: '#0f172a',
-    color: 'white',
-    borderBottom: '1px solid #333'
-  },
-  logo: {
-    margin: 0,
-    fontSize: '24px',
-    fontWeight: 'bold'
-  },
-  links: {
-    display: 'flex',
-    gap: '30px',
-  },
-  link: {
-    color: '#e2e8f0',
-    textDecoration: 'none',
-    fontSize: '16px',
-    fontWeight: '500'
-  },
-  auth: {
-    display: 'flex',
-    gap: '20px',
-    alignItems: 'center',
-  },
-  signupBtn: {
-    backgroundColor: '#3b82f6',
-    padding: '8px 20px',
-    borderRadius: '5px',
-    color: 'white',
-    textDecoration: 'none',
-    fontWeight: 'bold'
-  },
-  logoutBtn: {
-    backgroundColor: '#ef4444',
-    padding: '8px 20px',
-    borderRadius: '5px',
-    color: 'white',
-    border: 'none',
-    cursor: 'pointer',
-    fontWeight: 'bold'
-  },
-  userName: {
-    color: '#fbbf24',
-    fontWeight: 'bold'
+  if (token && user?.role === 'lawyer') {
+    navItems.push({ label: 'Dashboard', path: '/lawyer-dashboard' });
+  } else if (token && user?.role === 'client') {
+    navItems.push({ label: 'Dashboard', path: '/user-dashboard' });
+  } else if (token && user?.role === 'admin') {
+    navItems.push({ label: 'Admin', path: '/admin-panel' });
   }
+
+  if (token && user) {
+    navItems.push({ label: 'Messages', path: '/chat' });
+  }
+
+  navItems.push({ label: 'About Us', path: '/about' });
+
+  const initial = (user?.name || 'U').trim().charAt(0).toUpperCase();
+
+  return (
+    <>
+      <header className="lr-navbar-wrapper">
+        <nav className="lr-navbar-pill" aria-label="Main navigation">
+          <Link
+            to="/"
+            className="lr-nav-brand"
+            aria-label="LegalReach Home"
+            title="LegalReach"
+          >
+            LR
+          </Link>
+
+          <div className="lr-nav-links">
+            {navItems.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={`lr-nav-link ${isActive(item.path) ? 'is-active' : ''}`}
+                aria-current={isActive(item.path) ? 'page' : undefined}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+
+          <div className="lr-nav-auth">
+            {token && user ? (
+              <>
+                <Link to="/edit-profile" className="lr-nav-profile" title="Edit Profile">
+                  {user.profilePic ? (
+                    <img src={user.profilePic} alt={user.name} className="lr-nav-avatar-img" />
+                  ) : (
+                    <span className="lr-nav-avatar-fallback">{initial}</span>
+                  )}
+                  <span>{user.name}</span>
+                </Link>
+                <button type="button" onClick={handleLogout} className="lr-nav-cta is-logout">
+                  <LogOut size={14} />
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className={`lr-nav-link ${isActive('/login') ? 'is-active' : ''}`}
+                >
+                  Login
+                </Link>
+                <Link to="/signup" className="lr-nav-cta">
+                  Get Started
+                  <ArrowUpRight size={15} />
+                </Link>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="lr-nav-toggle"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </nav>
+      </header>
+
+      {menuOpen && (
+        <div className="lr-nav-mobile-menu" role="navigation" aria-label="Mobile navigation">
+          {navItems.map((item) => (
+            <Link
+              key={item.path}
+              to={item.path}
+              className={`lr-nav-link ${isActive(item.path) ? 'is-active' : ''}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+
+          <div className="lr-nav-mobile-divider" />
+
+          <div className="lr-nav-mobile-actions">
+            {token && user ? (
+              <>
+                <Link to="/edit-profile" className="lr-nav-profile">
+                  {user.profilePic ? (
+                    <img src={user.profilePic} alt={user.name} className="lr-nav-avatar-img" />
+                  ) : (
+                    <span className="lr-nav-avatar-fallback">
+                      <User size={13} />
+                    </span>
+                  )}
+                  <span>{user.name}</span>
+                </Link>
+                <button type="button" onClick={handleLogout} className="lr-nav-cta is-logout">
+                  <LogOut size={14} />
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="lr-nav-link">
+                  Login
+                </Link>
+                <Link to="/signup" className="lr-nav-cta">
+                  Get Started
+                  <ArrowUpRight size={15} />
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
 };
 
 export default Navbar;
