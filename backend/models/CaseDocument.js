@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { encryptField, decryptField } from '../utils/cryptoUtils.js';
 
 const caseDocumentSchema = new mongoose.Schema({
   title: {
@@ -36,8 +37,14 @@ const caseDocumentSchema = new mongoose.Schema({
   },
   notes: {
     type: String,
-    default: ''
+    default: '',
+    set: encryptField,
+    get: decryptField
   }
-}, { timestamps: true });
+}, {
+  timestamps: true,
+  toJSON: { getters: true },
+  toObject: { getters: true }
+});
 
 export default mongoose.model('CaseDocument', caseDocumentSchema);

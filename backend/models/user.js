@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
 import bcryptjs from 'bcryptjs';
+import { encryptField, decryptField } from '../utils/cryptoUtils.js';
+
+const encryptedString = {
+  type: String,
+  set: encryptField,
+  get: decryptField
+};
 
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
@@ -8,26 +15,31 @@ const userSchema = new mongoose.Schema({
   role: { type: String, enum: ['client', 'lawyer', 'admin'], default: 'client' },
   specialization: String,
   city: String,
-  phone: String,
+  phone: encryptedString,
   experience: String,
-  bio: String,
+  bio: encryptedString,
   profilePic: { type: String, default: '' },
-  barCouncilRegNumber: String,
+  barCouncilRegNumber: encryptedString,
   stateBarCouncil: String,
   yearOfEnrollment: String,
-  officeAddress: String,
-  aadhaarNumber: String,
-  panNumber: String,
+  officeAddress: encryptedString,
+  aadhaarNumber: encryptedString,
+  panNumber: encryptedString,
   isVerified: { type: Boolean, default: false },
   verificationStatus: { 
     type: String, 
     enum: ['pending', 'approved', 'rejected'], 
     default: 'pending' 
   },
-  otp: String,
-  otpExpires: Date
-}, { timestamps: true });
-
+  otp: { type: String, select: false },
+  otpExpires: { type: Date, select: false },
+  otpAttempts: { type: Number, default: 0, select: false },
+  otpLastSentAt: { type: Date, select: false }
+}, {
+  timestamps: true,
+  toJSON: { getters: true },
+  toObject: { getters: true }
+});
 
 userSchema.pre('save', async function() {
   // Skip if password not modified
@@ -36,12 +48,10 @@ userSchema.pre('save', async function() {
   }
 
   if (typeof this.password === 'string' && (this.password.startsWith('$2a$') || this.password.startsWith('$2b$'))) {
-    console.log('Password already hashed, skipping hash');
     return;
   }
 
   // Hash new password
-  console.log('Hashing new password');
   this.password = await bcryptjs.hash(this.password, 10);
 });
 

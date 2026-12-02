@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { encryptField, decryptField } from '../utils/cryptoUtils.js';
 
 const appointmentSchema = new mongoose.Schema({
   client: { 
@@ -21,13 +22,19 @@ const appointmentSchema = new mongoose.Schema({
   },
   notes: { 
     type: String, 
-    default: '' 
+    default: '',
+    set: encryptField,
+    get: decryptField
   },
   status: { 
     type: String, 
     enum: ['pending', 'confirmed', 'cancelled', 'completed'], 
     default: 'pending' 
   }
-}, { timestamps: true });
+}, {
+  timestamps: true,
+  toJSON: { getters: true },
+  toObject: { getters: true }
+});
 
 export default mongoose.model('Appointment', appointmentSchema);

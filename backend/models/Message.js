@@ -11,6 +11,7 @@ const messageSchema = new mongoose.Schema({
   iv: { type: String },
   authTag: { type: String },
   isEncrypted: { type: Boolean, default: true },
+  isE2EE: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 

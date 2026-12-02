@@ -511,7 +511,7 @@ const AdminPanel = () => {
                         color: pdfViewMode === 'continuous' ? 'white' : '#475569'
                       }}
                     >
-                      📑 All Pages (Continuous)
+                      All Pages (Continuous)
                     </button>
                     {previewModal.url.includes('cloudinary.com') && (
                       <button 
@@ -527,7 +527,7 @@ const AdminPanel = () => {
                           color: pdfViewMode === 'image' ? 'white' : '#475569'
                         }}
                       >
-                        📸 Page-by-Page (Page {pdfPage})
+                        Page-by-Page (Page {pdfPage})
                       </button>
                     )}
                     <button 
@@ -543,7 +543,7 @@ const AdminPanel = () => {
                         color: pdfViewMode === 'proxy' ? 'white' : '#475569'
                       }}
                     >
-                      📄 Native PDF Stream
+                      Native PDF Stream
                     </button>
                     <button 
                       onClick={() => setPdfViewMode('gdocs')}
@@ -558,7 +558,7 @@ const AdminPanel = () => {
                         color: pdfViewMode === 'gdocs' ? 'white' : '#475569'
                       }}
                     >
-                      🌐 Google Docs
+                      Google Docs
                     </button>
                   </div>
                 )}
@@ -673,7 +673,7 @@ const AdminPanel = () => {
                             boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
                           }}
                         >
-                          ◀ Previous Page
+                          Previous Page
                         </button>
                         <span style={{ 
                           fontSize: '13px', 
@@ -700,7 +700,7 @@ const AdminPanel = () => {
                             boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
                           }}
                         >
-                          Next Page ▶
+                          Next Page
                         </button>
                       </div>
 

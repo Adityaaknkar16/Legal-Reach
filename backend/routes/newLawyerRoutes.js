@@ -36,9 +36,9 @@ const sendEmail = async (to, subject, text) => {
       subject,
       text,
     });
-    console.log("✅ Email sent to:", to);
+    console.log("Email sent to:", to);
   } catch (error) {
-    console.error("❌ Error sending email:", error);
+    console.error("Error sending email:", error);
   }
 };
 
@@ -46,7 +46,9 @@ const verifyAdmin = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ message: "No token provided or invalid format" });
+      return res
+        .status(401)
+        .json({ message: "No token provided or invalid format" });
     }
     const token = authHeader.split(" ")[1];
     if (!token || token === "null" || token === "undefined") {
@@ -55,14 +57,18 @@ const verifyAdmin = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id);
     if (!user || user.role !== "admin") {
-      return res.status(403).json({ message: "Access denied. Admin rights required." });
+      return res
+        .status(403)
+        .json({ message: "Access denied. Admin rights required." });
     }
     req.user = user;
     next();
   } catch (error) {
     console.error("Admin verification failed:", error.name, error.message);
     if (error.name === "TokenExpiredError") {
-      return res.status(401).json({ message: "Session expired. Please log in again." });
+      return res
+        .status(401)
+        .json({ message: "Session expired. Please log in again." });
     }
     res.status(401).json({ message: "Invalid authentication token" });
   }
@@ -175,7 +181,10 @@ router.post(
       // Helper for uploading a file to Cloudinary with local storage fallback
       const uploadDocument = async (fileObj, docType) => {
         const filePath = fileObj.path;
-        const ext = path.extname(fileObj.originalname).replace(".", "").toLowerCase();
+        const ext = path
+          .extname(fileObj.originalname)
+          .replace(".", "")
+          .toLowerCase();
         const isPdf = ext === "pdf" || fileObj.mimetype?.includes("pdf");
 
         try {
@@ -200,7 +209,10 @@ router.post(
             pages: uploadRes.pages || 1,
           };
         } catch (cloudErr) {
-          console.warn(`Cloudinary upload failed for ${docType}, falling back to local storage:`, cloudErr.message);
+          console.warn(
+            `Cloudinary upload failed for ${docType}, falling back to local storage:`,
+            cloudErr.message,
+          );
           const filename = path.basename(filePath);
           return {
             documentType: docType,
@@ -214,7 +226,11 @@ router.post(
 
       const verificationDocuments = [];
 
-      const govType = aadhaarNumber ? "aadhaar" : panNumber ? "pan" : "governmentId";
+      const govType = aadhaarNumber
+        ? "aadhaar"
+        : panNumber
+          ? "pan"
+          : "governmentId";
 
       const [sanadDoc, copDoc, govDoc] = await Promise.all([
         uploadDocument(req.files.sanad[0], "sanad"),
@@ -257,7 +273,7 @@ router.post(
           "Application submitted successfully. You will be notified once approved.",
       });
     } catch (error) {
-      console.error("❌ Registration error:", error);
+      console.error("Registration error:", error);
 
       // Clean up files on error
       if (req.files) {
@@ -285,7 +301,9 @@ router.post(
 // Get pending applications
 router.get("/pending", verifyAdmin, async (req, res) => {
   try {
-    const pendingLawyers = await NewLawyer.find({ status: "pending" });
+    const pendingLawyers = await NewLawyer.find({ status: "pending" }).select(
+      "-password",
+    );
     res.json(pendingLawyers);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
@@ -295,7 +313,7 @@ router.get("/pending", verifyAdmin, async (req, res) => {
 // Get all applications
 router.get("/all", verifyAdmin, async (req, res) => {
   try {
-    const allLawyers = await NewLawyer.find();
+    const allLawyers = await NewLawyer.find().select("-password");
     res.json(allLawyers);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
@@ -306,7 +324,8 @@ router.get("/all", verifyAdmin, async (req, res) => {
 router.get("/document-proxy", async (req, res) => {
   try {
     let { url, publicId, page } = req.query;
-    if (!url && !publicId) return res.status(400).send("Document URL or publicId is required");
+    if (!url && !publicId)
+      return res.status(400).send("Document URL or publicId is required");
 
     // 1. If local uploads file
     if (url && url.includes("/uploads/")) {
@@ -314,7 +333,12 @@ router.get("/document-proxy", async (req, res) => {
       const filePath = path.join(__dirname, "../uploads", filename);
       if (fs.existsSync(filePath)) {
         const ext = path.extname(filename).toLowerCase();
-        const contentType = ext === ".pdf" ? "application/pdf" : ext.includes("png") ? "image/png" : "image/jpeg";
+        const contentType =
+          ext === ".pdf"
+            ? "application/pdf"
+            : ext.includes("png")
+              ? "image/png"
+              : "image/jpeg";
         res.setHeader("Content-Type", contentType);
         res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
         res.setHeader("Access-Control-Allow-Origin", "*");
@@ -325,7 +349,9 @@ router.get("/document-proxy", async (req, res) => {
 
     // 2. Extract publicId from Cloudinary URL if not directly passed
     if (!publicId && url && url.includes("cloudinary.com")) {
-      const match = url.match(/\/upload\/(?:[^\/]+\/)?(?:v\d+\/)?(.+?)(?:\.[a-zA-Z0-9]+)?$/);
+      const match = url.match(
+        /\/upload\/(?:[^\/]+\/)?(?:v\d+\/)?(.+?)(?:\.[a-zA-Z0-9]+)?$/,
+      );
       if (match) {
         publicId = decodeURIComponent(match[1]);
       }
@@ -338,7 +364,8 @@ router.get("/document-proxy", async (req, res) => {
     // Headers with Cloudinary Basic Auth to bypass raw delivery restrictions
     const authHeaders = {};
     if (apiKey && apiSecret) {
-      authHeaders["Authorization"] = "Basic " + Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
+      authHeaders["Authorization"] =
+        "Basic " + Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
     }
 
     let fetchUrl = url;
@@ -353,7 +380,9 @@ router.get("/document-proxy", async (req, res) => {
 
     // 4. If direct PDF fetch was rejected (e.g. Cloudinary PDF delivery restriction 401/404)
     if (!response.ok && publicId) {
-      console.warn(`Direct PDF fetch returned ${response.status}. Falling back to high-res JPG rendering.`);
+      console.warn(
+        `Direct PDF fetch returned ${response.status}. Falling back to high-res JPG rendering.`,
+      );
       const jpgUrl = `https://res.cloudinary.com/${cloudName}/image/upload/pg_${page || 1},f_jpg,q_auto/${publicId}.jpg`;
       const retryRes = await fetch(jpgUrl, { headers: authHeaders });
       if (retryRes.ok) {
@@ -364,22 +393,31 @@ router.get("/document-proxy", async (req, res) => {
     // 5. If still not ok and we have a signed private download URL available
     if (!response.ok && publicId && apiKey) {
       try {
-        const signedUrl = cloudinary.utils.private_download_url(publicId, "pdf", {
-          resource_type: "image",
-          type: "upload",
-          expires_at: Math.floor(Date.now() / 1000) + 7200,
-        });
+        const signedUrl = cloudinary.utils.private_download_url(
+          publicId,
+          "pdf",
+          {
+            resource_type: "image",
+            type: "upload",
+            expires_at: Math.floor(Date.now() / 1000) + 7200,
+          },
+        );
         const signedRes = await fetch(signedUrl);
         if (signedRes.ok) response = signedRes;
       } catch (e) {}
     }
 
     if (!response.ok) {
-      console.error(`Document fetch failed with status ${response.status} for ${fetchUrl}`);
-      return res.status(response.status).send(`Failed to fetch document (${response.status})`);
+      console.error(
+        `Document fetch failed with status ${response.status} for ${fetchUrl}`,
+      );
+      return res
+        .status(response.status)
+        .send(`Failed to fetch document (${response.status})`);
     }
 
-    const contentType = response.headers.get("content-type") || "application/pdf";
+    const contentType =
+      response.headers.get("content-type") || "application/pdf";
     res.setHeader("Content-Type", contentType);
     res.setHeader("Content-Disposition", 'inline; filename="document.pdf"');
     res.removeHeader("X-Frame-Options");
@@ -393,7 +431,7 @@ router.get("/document-proxy", async (req, res) => {
   }
 });
 
-// ✅ APPROVE LAWYER
+// APPROVE LAWYER
 router.put("/approve/:id", verifyAdmin, async (req, res) => {
   try {
     const newLawyer = await NewLawyer.findById(req.params.id);
@@ -428,10 +466,9 @@ router.put("/approve/:id", verifyAdmin, async (req, res) => {
 
     await user.save({ validateBeforeSave: true });
 
-    console.log("✅ Lawyer approved:", {
+    console.log("Lawyer approved:", {
       email: user.email,
       isVerified: user.isVerified,
-      passwordStartsWith: user.password.substring(0, 10),
     });
 
     await sendEmail(
@@ -452,7 +489,7 @@ router.put("/approve/:id", verifyAdmin, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("❌ Approval error:", error);
+    console.error("Approval error:", error);
     res.status(500).json({ message: "Server Error", error: error.message });
   }
 });
@@ -497,9 +534,9 @@ router.delete("/:id", verifyAdmin, async (req, res) => {
         if (doc.publicId) {
           try {
             await cloudinary.uploader.destroy(doc.publicId);
-            console.log("✅ Deleted from Cloudinary:", doc.publicId);
+            console.log("Deleted from Cloudinary:", doc.publicId);
           } catch (error) {
-            console.error("❌ Error deleting from Cloudinary:", error);
+            console.error("Error deleting from Cloudinary:", error);
           }
         }
       }
