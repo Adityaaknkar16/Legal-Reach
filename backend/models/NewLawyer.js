@@ -26,6 +26,8 @@ const newLawyerSchema = new mongoose.Schema({
     },
     documentUrl: { type: String, required: true },
     publicId: { type: String },
+    format: { type: String },
+    pages: { type: Number, default: 1 },
     uploadedAt: { type: Date, default: Date.now }
   }],
   

@@ -42,148 +42,200 @@ router.post('/register', async (req, res) => {
   try {
     const { name, email, password, role, specialization } = req.body;
     
-    const userExists = await User.findOne({ email });
-    if (userExists) return res.status(400).json({ message: "User already exists" });
+    if (!email || !password || !name) {
+      return res.status(400).json({ message: "Name, email, and password are required" });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    
+    // Case-insensitive check for existing user
+    const userExists = await User.findOne({ 
+      email: { $regex: new RegExp(`^${normalizedEmail}$`, 'i') } 
+    });
+    
+    if (userExists && userExists.isVerified) {
+      return res.status(400).json({ message: "An account already exists with this email. Please login." });
+    }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpExpires = Date.now() + 10 * 60 * 1000;
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
 
-    tempUsers.set(email, {
-      name,
-      email,
+    // Save in memory cache
+    tempUsers.set(normalizedEmail, {
+      name: name.trim(),
+      email: normalizedEmail,
       password,
-      role,
-      specialization,
+      role: role || 'client',
+      specialization: specialization || '',
       otp,
-      otpExpires
+      otpExpires: otpExpires.getTime()
     });
 
-    await sendOTPEmail(email, otp);
+    // Also persist or update unverified user in MongoDB with hashed password
+    const hashedPassword = await bcryptjs.hash(password, 10);
+    if (userExists) {
+      await User.findByIdAndUpdate(userExists._id, {
+        name: name.trim(),
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: role || 'client',
+        specialization: specialization || '',
+        otp,
+        otpExpires,
+        isVerified: false
+      });
+    } else {
+      await User.create({
+        name: name.trim(),
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: role || 'client',
+        specialization: specialization || '',
+        otp,
+        otpExpires,
+        isVerified: false
+      });
+    }
 
-    res.status(201).json({ message: "OTP sent to email", email });
+    await sendOTPEmail(normalizedEmail, otp);
+
+    res.status(201).json({ message: "OTP sent to email", email: normalizedEmail });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
+    console.error("Register error:", error);
+    res.status(500).json({ message: error.message || "Server Error during registration" });
   }
 });
 
 router.post('/verify-otp', async (req, res) => {
   try {
     const { email, otp } = req.body;
-    const tempUser = tempUsers.get(email);
+    if (!email || !otp) {
+      return res.status(400).json({ message: "Email and OTP are required" });
+    }
 
-    if (!tempUser) return res.status(400).json({ message: "Registration not found or expired" });
-    
-    if (tempUser.otp !== otp) return res.status(400).json({ message: "Invalid OTP" });
-    if (tempUser.otpExpires < Date.now()) {
+    const normalizedEmail = email.toLowerCase().trim();
+    const cleanOtp = otp.toString().trim();
+
+    const tempUser = tempUsers.get(normalizedEmail) || tempUsers.get(email);
+    let user = await User.findOne({ 
+      email: { $regex: new RegExp(`^${normalizedEmail}$`, 'i') } 
+    });
+
+    // Check tempUser first (in-memory)
+    if (tempUser) {
+      if (tempUser.otp.toString().trim() !== cleanOtp) {
+        return res.status(400).json({ message: "Invalid OTP. Please check the 6-digit code sent to your email." });
+      }
+
+      if (tempUser.otpExpires < Date.now()) {
+        tempUsers.delete(normalizedEmail);
+        tempUsers.delete(email);
+        return res.status(400).json({ message: "OTP has expired. Please click 'Resend OTP' to get a new code." });
+      }
+
+      if (user) {
+        await User.findByIdAndUpdate(user._id, {
+          $set: {
+            name: tempUser.name,
+            role: tempUser.role || user.role || 'client',
+            specialization: tempUser.specialization || user.specialization || '',
+            isVerified: true,
+            verificationStatus: 'approved'
+          },
+          $unset: { otp: 1, otpExpires: 1 }
+        });
+      } else {
+        const hashedPassword = await bcryptjs.hash(tempUser.password, 10);
+        await User.create({
+          name: tempUser.name,
+          email: normalizedEmail,
+          password: hashedPassword,
+          role: tempUser.role || 'client',
+          specialization: tempUser.specialization || '',
+          isVerified: true,
+          verificationStatus: 'approved'
+        });
+      }
+
+      tempUsers.delete(normalizedEmail);
       tempUsers.delete(email);
-      return res.status(400).json({ message: "OTP Expired" });
+
+      console.log(`✅ User ${normalizedEmail} verified successfully (tempUser)`);
+      return res.status(200).json({ message: "Verification Successful! You can now log in." });
     }
 
-    const user = new User({
-      name: tempUser.name,
-      email: tempUser.email,
-      password: tempUser.password,
-      role: tempUser.role,
-      specialization: tempUser.specialization,
-      isVerified: true
-    });
+    // Fallback: verify directly against MongoDB user record
+    if (user) {
+      if (user.isVerified) {
+        return res.status(200).json({ message: "Account is already verified. Please login." });
+      }
 
-    await user.save();
-    tempUsers.delete(email);
+      if (!user.otp || user.otp.toString().trim() !== cleanOtp) {
+        return res.status(400).json({ message: "Invalid OTP. Please check the 6-digit code sent to your email." });
+      }
 
-    res.status(200).json({ message: "Verification Successful" });
-  } catch (error) {
-    res.status(500).json({ message: "Server Error" });
-  }
-});
+      if (user.otpExpires && new Date() > new Date(user.otpExpires)) {
+        return res.status(400).json({ message: "OTP has expired. Please click 'Resend OTP' to get a new code." });
+      }
 
-router.post('/login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    
-    if (!user) {
-      return res.status(400).json({ message: "Invalid credentials" });
-    }
-
-    if (user.role === 'lawyer' && !user.isVerified) {
-      return res.status(403).json({ 
-        message: "Your account is pending admin approval. Please check your email for updates." 
+      await User.findByIdAndUpdate(user._id, {
+        $set: {
+          isVerified: true,
+          verificationStatus: 'approved'
+        },
+        $unset: { otp: 1, otpExpires: 1 }
       });
+
+      console.log(`✅ User ${normalizedEmail} verified successfully (DB fallback)`);
+      return res.status(200).json({ message: "Verification Successful! You can now log in." });
     }
 
-    const isMatch = await bcryptjs.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(400).json({ message: "Invalid credentials" });
-    }
-
-    const token = jwt.sign(
-      { id: user._id, role: user.role }, 
-      process.env.JWT_SECRET, 
-      { expiresIn: "1h" }
-    );
-
-    console.log('Login successful:', user.email, '| Role:', user.role, '| Verified:', user.isVerified);
-
-    res.json({ 
-      token, 
-      user: { 
-        _id: user._id, 
-        name: user.name, 
-        email: user.email, 
-        role: user.role,
-        isVerified: user.isVerified
-      } 
-    });
+    return res.status(400).json({ message: "Registration not found or expired. Please sign up again." });
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ message: "Server Error" });
+    console.error("Verify OTP error:", error);
+    res.status(500).json({ message: error.message || "Server Error verifying OTP" });
   }
 });
 
-// Request Password Reset OTP
-router.post('/forgot-password', async (req, res) => {
+// Resend Verification OTP
+router.post('/resend-otp', async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ message: "Email is required" });
-
-    const user = await User.findOne({ email });
-    if (!user) {
-      // Don't disclose user existence for security, or send standard message
-      return res.status(404).json({ message: "No account found with this email" });
+    if (!email) {
+      return res.status(400).json({ message: "Email is required to resend OTP" });
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    user.otp = otp;
-    user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
-    await user.save();
+    const normalizedEmail = email.toLowerCase().trim();
+    const tempUser = tempUsers.get(normalizedEmail) || tempUsers.get(email);
+    const user = await User.findOne({ 
+      email: { $regex: new RegExp(`^${normalizedEmail}$`, 'i') } 
+    });
 
-    await sendOTPEmail(email, otp);
-
-    res.json({ message: "Password reset OTP sent to your email", email });
-  } catch (error) {
-    console.error("Forgot password error:", error);
-    res.status(500).json({ message: "Server Error" });
-  }
-});
-
-// Verify OTP and Reset Password
-router.post('/reset-password', async (req, res) => {
-  try {
-    const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword) {
-      return res.status(400).json({ message: "Email, OTP, and new password are required" });
+    if (user && user.isVerified) {
+      return res.status(400).json({ message: "This account is already verified. Please login." });
     }
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+    if (!tempUser && !user) {
+      return res.status(404).json({ message: "No registration found for this email. Please sign up first." });
     }
 
-    if (!user.otp || user.otp !== otp) {
-      return res.status(400).json({ message: "Invalid OTP" });
+    const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const newExpires = Date.now() + 10 * 60 * 1000;
+
+    if (tempUser) {
+      tempUser.otp = newOtp;
+      tempUser.otpExpires = newExpires;
+      tempUsers.set(normalizedEmail, tempUser);
     }
+
+    if (user) {
+      await User.findByIdAndUpdate(user._id, {
+        $set: {
+          otp: newOtp,
+          otpExpires: new Date(newExpires)
+        }
+      });
+
 
     if (new Date() > new Date(user.otpExpires)) {
       user.otp = undefined;
