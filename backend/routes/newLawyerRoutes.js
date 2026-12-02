@@ -1,24 +1,29 @@
-import 'dotenv/config';
-import express from 'express';
-import NewLawyer from '../models/NewLawyer.js';
-import User from '../models/user.js';
-import jwt from 'jsonwebtoken';
-import bcryptjs from 'bcryptjs';
-import nodemailer from 'nodemailer';
-import upload from '../middleware/upload.js';
-import cloudinary from '../config/cloudinary.js';
-import fs from 'fs';
+import "dotenv/config";
+import express from "express";
+import NewLawyer from "../models/NewLawyer.js";
+import User from "../models/user.js";
+import jwt from "jsonwebtoken";
+import bcryptjs from "bcryptjs";
+import nodemailer from "nodemailer";
+import upload from "../middleware/upload.js";
+import cloudinary from "../config/cloudinary.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const router = express.Router();
 
 // Email configuration
 const getTransporter = () => {
   return nodemailer.createTransport({
-    service: 'gmail',
+    service: "gmail",
     auth: {
       user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS
-    }
+      pass: process.env.EMAIL_PASS,
+    },
   });
 };
 
@@ -29,168 +34,258 @@ const sendEmail = async (to, subject, text) => {
       from: `LegalReach <${process.env.EMAIL_USER}>`,
       to,
       subject,
-      text
+      text,
     });
-    console.log('✅ Email sent to:', to);
+    console.log("✅ Email sent to:", to);
   } catch (error) {
-    console.error('❌ Error sending email:', error);
+    console.error("❌ Error sending email:", error);
   }
 };
 
 const verifyAdmin = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
-    if (!token) return res.status(401).json({ message: "No token provided" });
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ message: "No token provided or invalid format" });
+    }
+    const token = authHeader.split(" ")[1];
+    if (!token || token === "null" || token === "undefined") {
+      return res.status(401).json({ message: "No token provided" });
+    }
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id);
-    if (!user || user.role !== 'admin') {
-      return res.status(403).json({ message: "Access denied" });
+    if (!user || user.role !== "admin") {
+      return res.status(403).json({ message: "Access denied. Admin rights required." });
     }
     req.user = user;
     next();
   } catch (error) {
-    res.status(401).json({ message: "Invalid token" });
+    console.error("Admin verification failed:", error.name, error.message);
+    if (error.name === "TokenExpiredError") {
+      return res.status(401).json({ message: "Session expired. Please log in again." });
+    }
+    res.status(401).json({ message: "Invalid authentication token" });
   }
 };
 
 // Register new lawyer - UPDATED FOR CLOUDINARY
-router.post('/register', upload.fields([
-  { name: 'sanad', maxCount: 1 },
-  { name: 'cop', maxCount: 1 },
-  { name: 'governmentId', maxCount: 1 }
-]), async (req, res) => {
-  try {
-    const { 
-      name, email, password, specialization, city, phone, experience, bio, 
-      barCouncilRegNumber, stateBarCouncil, 
-      yearOfEnrollment, officeAddress, aadhaarNumber, panNumber 
-    } = req.body;
-    
-    const existingLawyer = await NewLawyer.findOne({ email });
-    if (existingLawyer) {
-      return res.status(400).json({ message: "Application already submitted" });
-    }
-    
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({ message: "Email already registered in system" });
-    }
-
-    // Check if all required documents are uploaded
-    if (!req.files || !req.files.sanad || !req.files.cop || !req.files.governmentId) {
-      return res.status(400).json({ message: "All three documents are required" });
-    }
-    
-    const hashedPassword = await bcryptjs.hash(password, 10);
-
-    // Upload documents to Cloudinary
-    const verificationDocuments = [];
-
-    try {
-      // Upload Sanad
-      const sanadResult = await cloudinary.uploader.upload(req.files.sanad[0].path, {
-        folder: 'legalreach/verification_documents',
-        resource_type: 'auto'
-      });
-      verificationDocuments.push({
-        documentType: 'sanad',
-        documentUrl: sanadResult.secure_url,
-        publicId: sanadResult.public_id
-      });
-      fs.unlinkSync(req.files.sanad[0].path);
-
-      // Upload COP
-      const copResult = await cloudinary.uploader.upload(req.files.cop[0].path, {
-        folder: 'legalreach/verification_documents',
-        resource_type: 'auto'
-      });
-      verificationDocuments.push({
-        documentType: 'cop',
-        documentUrl: copResult.secure_url,
-        publicId: copResult.public_id
-      });
-      fs.unlinkSync(req.files.cop[0].path);
-
-      // Upload Government ID
-      const govIdResult = await cloudinary.uploader.upload(req.files.governmentId[0].path, {
-        folder: 'legalreach/verification_documents',
-        resource_type: 'auto'
-      });
-      verificationDocuments.push({
-        documentType: aadhaarNumber ? 'aadhaar' : (panNumber ? 'pan' : 'governmentId'),
-        documentUrl: govIdResult.secure_url,
-        publicId: govIdResult.public_id
-      });
-      fs.unlinkSync(req.files.governmentId[0].path);
-
-    } catch (uploadError) {
-      console.error('Cloudinary upload error:', uploadError);
-      
-      // Clean up any uploaded files
-      if (req.files.sanad && fs.existsSync(req.files.sanad[0].path)) {
-        fs.unlinkSync(req.files.sanad[0].path);
+router.post(
+  "/register",
+  (req, res, next) => {
+    upload.fields([
+      { name: "sanad", maxCount: 1 },
+      { name: "cop", maxCount: 1 },
+      { name: "governmentId", maxCount: 1 },
+    ])(req, res, (err) => {
+      if (err) {
+        console.error("Multer upload error:", err);
+        return res
+          .status(400)
+          .json({ message: err.message || "File upload error" });
       }
-      if (req.files.cop && fs.existsSync(req.files.cop[0].path)) {
-        fs.unlinkSync(req.files.cop[0].path);
-      }
-      if (req.files.governmentId && fs.existsSync(req.files.governmentId[0].path)) {
-        fs.unlinkSync(req.files.governmentId[0].path);
-      }
-
-      return res.status(500).json({ message: "Failed to upload documents" });
-    }
-    
-    const newLawyer = new NewLawyer({
-      name,
-      email,
-      password: hashedPassword,
-      specialization,
-      city,
-      phone,
-      experience,
-      bio,
-      verificationDocuments,
-      barCouncilRegNumber,
-      stateBarCouncil,
-      yearOfEnrollment,
-      officeAddress,
-      aadhaarNumber,
-      panNumber,
-      status: 'pending'
+      next();
     });
-    
-    await newLawyer.save();
-    
-    // Send confirmation email
-    await sendEmail(
-      email,
-      'Application Received - LegalReach',
-      `Dear ${name},\n\nYour lawyer registration application has been received.\n\nYou will be notified via email once your application is reviewed and approved.\n\nThank you,\nLegalReach Team`
-    );
-    
-    res.status(201).json({ message: "Application submitted successfully. You will be notified once approved." });
-  } catch (error) {
-    console.error('❌ Registration error:', error);
-    
-    // Clean up files on error
-    if (req.files) {
-      Object.values(req.files).forEach(fileArray => {
-        fileArray.forEach(file => {
-          if (fs.existsSync(file.path)) {
-            fs.unlinkSync(file.path);
-          }
+  },
+  async (req, res) => {
+    try {
+      const {
+        name,
+        email,
+        password,
+        specialization,
+        city,
+        phone,
+        experience,
+        bio,
+        barCouncilRegNumber,
+        stateBarCouncil,
+        yearOfEnrollment,
+        officeAddress,
+        aadhaarNumber,
+        panNumber,
+      } = req.body;
+
+      const cleanupTempFiles = () => {
+        if (req.files) {
+          Object.values(req.files).forEach((fileArray) => {
+            fileArray.forEach((file) => {
+              if (file?.path && fs.existsSync(file.path)) {
+                fs.unlinkSync(file.path);
+              }
+            });
+          });
+        }
+      };
+
+      if (
+        !name ||
+        !email ||
+        !password ||
+        !phone ||
+        !barCouncilRegNumber ||
+        !stateBarCouncil ||
+        !yearOfEnrollment ||
+        !specialization ||
+        !officeAddress
+      ) {
+        cleanupTempFiles();
+        return res.status(400).json({
+          message: "Please fill in all mandatory fields marked with *",
         });
+      }
+
+      const normalizedEmail = email.toLowerCase().trim();
+
+      const existingLawyer = await NewLawyer.findOne({
+        email: normalizedEmail,
       });
+      if (existingLawyer) {
+        cleanupTempFiles();
+        return res.status(400).json({
+          message:
+            "An application with this email has already been submitted and is under review.",
+        });
+      }
+
+      const existingUser = await User.findOne({ email: normalizedEmail });
+      if (existingUser) {
+        cleanupTempFiles();
+        return res.status(400).json({
+          message:
+            "An account with this email is already registered in the system.",
+        });
+      }
+
+      // Check if all required documents are uploaded
+      if (
+        !req.files ||
+        !req.files.sanad ||
+        !req.files.cop ||
+        !req.files.governmentId
+      ) {
+        cleanupTempFiles();
+        return res.status(400).json({
+          message:
+            "All three documents (Sanad, COP, Government ID) are required.",
+        });
+      }
+
+      const hashedPassword = await bcryptjs.hash(password, 10);
+
+      // Helper for uploading a file to Cloudinary with local storage fallback
+      const uploadDocument = async (fileObj, docType) => {
+        const filePath = fileObj.path;
+        const ext = path.extname(fileObj.originalname).replace(".", "").toLowerCase();
+        const isPdf = ext === "pdf" || fileObj.mimetype?.includes("pdf");
+
+        try {
+          const uploadRes = await cloudinary.uploader.upload(filePath, {
+            folder: "legalreach/verification_documents",
+            resource_type: "auto",
+            access_mode: "public",
+            use_filename: true,
+            unique_filename: true,
+          });
+
+          // Safely delete temp file
+          try {
+            if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+          } catch (e) {}
+
+          return {
+            documentType: docType,
+            documentUrl: uploadRes.secure_url,
+            publicId: uploadRes.public_id,
+            format: uploadRes.format || (isPdf ? "pdf" : ext),
+            pages: uploadRes.pages || 1,
+          };
+        } catch (cloudErr) {
+          console.warn(`Cloudinary upload failed for ${docType}, falling back to local storage:`, cloudErr.message);
+          const filename = path.basename(filePath);
+          return {
+            documentType: docType,
+            documentUrl: `http://localhost:3000/uploads/${filename}`,
+            publicId: "",
+            format: isPdf ? "pdf" : ext,
+            pages: 1,
+          };
+        }
+      };
+
+      const verificationDocuments = [];
+
+      const govType = aadhaarNumber ? "aadhaar" : panNumber ? "pan" : "governmentId";
+
+      const [sanadDoc, copDoc, govDoc] = await Promise.all([
+        uploadDocument(req.files.sanad[0], "sanad"),
+        uploadDocument(req.files.cop[0], "cop"),
+        uploadDocument(req.files.governmentId[0], govType),
+      ]);
+
+      verificationDocuments.push(sanadDoc, copDoc, govDoc);
+
+      const newLawyer = new NewLawyer({
+        name: name.trim(),
+        email: normalizedEmail,
+        password: hashedPassword,
+        specialization,
+        city: city ? city.trim() : "",
+        phone: phone.trim(),
+        experience: experience ? experience.trim() : "",
+        bio: bio ? bio.trim() : "",
+        verificationDocuments,
+        barCouncilRegNumber: barCouncilRegNumber.trim(),
+        stateBarCouncil,
+        yearOfEnrollment: yearOfEnrollment.trim(),
+        officeAddress: officeAddress.trim(),
+        aadhaarNumber: aadhaarNumber ? aadhaarNumber.trim() : "",
+        panNumber: panNumber ? panNumber.trim() : "",
+        status: "pending",
+      });
+
+      await newLawyer.save();
+
+      // Send confirmation email
+      await sendEmail(
+        normalizedEmail,
+        "Application Received - LegalReach",
+        `Dear ${name},\n\nYour lawyer registration application has been received.\n\nYou will be notified via email once your application is reviewed and approved.\n\nThank you,\nLegalReach Team`,
+      );
+
+      res.status(201).json({
+        message:
+          "Application submitted successfully. You will be notified once approved.",
+      });
+    } catch (error) {
+      console.error("❌ Registration error:", error);
+
+      // Clean up files on error
+      if (req.files) {
+        Object.values(req.files).forEach((fileArray) => {
+          fileArray.forEach((file) => {
+            if (file?.path && fs.existsSync(file.path)) {
+              fs.unlinkSync(file.path);
+            }
+          });
+        });
+      }
+
+      if (error.code === 11000) {
+        return res.status(400).json({
+          message:
+            "An application with this email or registration details already exists.",
+        });
+      }
+
+      res.status(500).json({ message: error.message || "Server Error" });
     }
-    
-    res.status(500).json({ message: "Server Error" });
-  }
-});
+  },
+);
 
 // Get pending applications
-router.get('/pending', verifyAdmin, async (req, res) => {
+router.get("/pending", verifyAdmin, async (req, res) => {
   try {
-    const pendingLawyers = await NewLawyer.find({ status: 'pending' });
+    const pendingLawyers = await NewLawyer.find({ status: "pending" });
     res.json(pendingLawyers);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
@@ -198,7 +293,7 @@ router.get('/pending', verifyAdmin, async (req, res) => {
 });
 
 // Get all applications
-router.get('/all', verifyAdmin, async (req, res) => {
+router.get("/all", verifyAdmin, async (req, res) => {
   try {
     const allLawyers = await NewLawyer.find();
     res.json(allLawyers);
@@ -207,8 +302,99 @@ router.get('/all', verifyAdmin, async (req, res) => {
   }
 });
 
+// Stream document proxy to bypass iframe cross-origin and PDF plugin restrictions
+router.get("/document-proxy", async (req, res) => {
+  try {
+    let { url, publicId, page } = req.query;
+    if (!url && !publicId) return res.status(400).send("Document URL or publicId is required");
+
+    // 1. If local uploads file
+    if (url && url.includes("/uploads/")) {
+      const filename = url.split("/uploads/")[1];
+      const filePath = path.join(__dirname, "../uploads", filename);
+      if (fs.existsSync(filePath)) {
+        const ext = path.extname(filename).toLowerCase();
+        const contentType = ext === ".pdf" ? "application/pdf" : ext.includes("png") ? "image/png" : "image/jpeg";
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.removeHeader("X-Frame-Options");
+        return res.sendFile(filePath);
+      }
+    }
+
+    // 2. Extract publicId from Cloudinary URL if not directly passed
+    if (!publicId && url && url.includes("cloudinary.com")) {
+      const match = url.match(/\/upload\/(?:[^\/]+\/)?(?:v\d+\/)?(.+?)(?:\.[a-zA-Z0-9]+)?$/);
+      if (match) {
+        publicId = decodeURIComponent(match[1]);
+      }
+    }
+
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+    // Headers with Cloudinary Basic Auth to bypass raw delivery restrictions
+    const authHeaders = {};
+    if (apiKey && apiSecret) {
+      authHeaders["Authorization"] = "Basic " + Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
+    }
+
+    let fetchUrl = url;
+
+    // If specific page requested, format as Cloudinary page image
+    if (page && publicId) {
+      fetchUrl = `https://res.cloudinary.com/${cloudName}/image/upload/pg_${page},f_jpg,q_auto/${publicId}.jpg`;
+    }
+
+    // 3. Attempt direct fetch
+    let response = await fetch(fetchUrl, { headers: authHeaders });
+
+    // 4. If direct PDF fetch was rejected (e.g. Cloudinary PDF delivery restriction 401/404)
+    if (!response.ok && publicId) {
+      console.warn(`Direct PDF fetch returned ${response.status}. Falling back to high-res JPG rendering.`);
+      const jpgUrl = `https://res.cloudinary.com/${cloudName}/image/upload/pg_${page || 1},f_jpg,q_auto/${publicId}.jpg`;
+      const retryRes = await fetch(jpgUrl, { headers: authHeaders });
+      if (retryRes.ok) {
+        response = retryRes;
+      }
+    }
+
+    // 5. If still not ok and we have a signed private download URL available
+    if (!response.ok && publicId && apiKey) {
+      try {
+        const signedUrl = cloudinary.utils.private_download_url(publicId, "pdf", {
+          resource_type: "image",
+          type: "upload",
+          expires_at: Math.floor(Date.now() / 1000) + 7200,
+        });
+        const signedRes = await fetch(signedUrl);
+        if (signedRes.ok) response = signedRes;
+      } catch (e) {}
+    }
+
+    if (!response.ok) {
+      console.error(`Document fetch failed with status ${response.status} for ${fetchUrl}`);
+      return res.status(response.status).send(`Failed to fetch document (${response.status})`);
+    }
+
+    const contentType = response.headers.get("content-type") || "application/pdf";
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Content-Disposition", 'inline; filename="document.pdf"');
+    res.removeHeader("X-Frame-Options");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+
+    const arrayBuffer = await response.arrayBuffer();
+    res.send(Buffer.from(arrayBuffer));
+  } catch (err) {
+    console.error("Document proxy error:", err);
+    res.status(500).send("Error streaming document: " + err.message);
+  }
+});
+
 // ✅ APPROVE LAWYER
-router.put('/approve/:id', verifyAdmin, async (req, res) => {
+router.put("/approve/:id", verifyAdmin, async (req, res) => {
   try {
     const newLawyer = await NewLawyer.findById(req.params.id);
     if (!newLawyer) {
@@ -224,7 +410,7 @@ router.put('/approve/:id', verifyAdmin, async (req, res) => {
       name: newLawyer.name,
       email: newLawyer.email,
       password: newLawyer.password,
-      role: 'lawyer',
+      role: "lawyer",
       specialization: newLawyer.specialization,
       city: newLawyer.city,
       phone: newLawyer.phone,
@@ -237,61 +423,62 @@ router.put('/approve/:id', verifyAdmin, async (req, res) => {
       aadhaarNumber: newLawyer.aadhaarNumber,
       panNumber: newLawyer.panNumber,
       isVerified: true,
-      verificationStatus: 'approved'
+      verificationStatus: "approved",
     });
 
     await user.save({ validateBeforeSave: true });
 
-    console.log('✅ Lawyer approved:', {
+    console.log("✅ Lawyer approved:", {
       email: user.email,
       isVerified: user.isVerified,
-      passwordStartsWith: user.password.substring(0, 10)
+      passwordStartsWith: user.password.substring(0, 10),
     });
 
     await sendEmail(
       newLawyer.email,
-      'Application Approved - LegalReach',
-      `Dear ${newLawyer.name},\n\nCongratulations! Your lawyer application has been approved.\n\nYou can now login to LegalReach:\nEmail: ${newLawyer.email}\n\nLogin here: http://localhost:5173/login\n\nWelcome aboard!\n\nBest regards,\nLegalReach Team`
+      "Application Approved - LegalReach",
+      `Dear ${newLawyer.name},\n\nCongratulations! Your lawyer application has been approved.\n\nYou can now login to LegalReach:\nEmail: ${newLawyer.email}\n\nLogin here: http://localhost:5173/login\n\nWelcome aboard!\n\nBest regards,\nLegalReach Team`,
     );
 
-    newLawyer.status = 'approved';
+    newLawyer.status = "approved";
     await newLawyer.save();
 
-    res.json({ 
-      message: "Lawyer approved and added to system", 
+    res.json({
+      message: "Lawyer approved and added to system",
       user: {
         email: user.email,
         name: user.name,
-        isVerified: user.isVerified
-      }
+        isVerified: user.isVerified,
+      },
     });
   } catch (error) {
-    console.error('❌ Approval error:', error);
+    console.error("❌ Approval error:", error);
     res.status(500).json({ message: "Server Error", error: error.message });
   }
 });
 
 // Reject application
-router.put('/reject/:id', verifyAdmin, async (req, res) => {
+router.put("/reject/:id", verifyAdmin, async (req, res) => {
   try {
     const { rejectionReason } = req.body;
     const newLawyer = await NewLawyer.findByIdAndUpdate(
       req.params.id,
-      { 
-        status: 'rejected',
-        rejectionReason: rejectionReason || 'Application did not meet requirements'
+      {
+        status: "rejected",
+        rejectionReason:
+          rejectionReason || "Application did not meet requirements",
       },
-      { new: true }
+      { new: true },
     );
-    
+
     if (!newLawyer) {
       return res.status(404).json({ message: "Lawyer not found" });
     }
 
     await sendEmail(
       newLawyer.email,
-      'Application Update - LegalReach',
-      `Dear ${newLawyer.name},\n\nThank you for your interest in LegalReach.\n\nUnfortunately, we are unable to approve your application at this time.\n\nReason: ${newLawyer.rejectionReason}\n\nYou may reapply after addressing these concerns.\n\nBest regards,\nLegalReach Team`
+      "Application Update - LegalReach",
+      `Dear ${newLawyer.name},\n\nThank you for your interest in LegalReach.\n\nUnfortunately, we are unable to approve your application at this time.\n\nReason: ${newLawyer.rejectionReason}\n\nYou may reapply after addressing these concerns.\n\nBest regards,\nLegalReach Team`,
     );
 
     res.json({ message: "Lawyer application rejected" });
@@ -301,18 +488,18 @@ router.put('/reject/:id', verifyAdmin, async (req, res) => {
 });
 
 // Delete application - WITH CLOUDINARY CLEANUP
-router.delete('/:id', verifyAdmin, async (req, res) => {
+router.delete("/:id", verifyAdmin, async (req, res) => {
   try {
     const lawyer = await NewLawyer.findById(req.params.id);
-    
+
     if (lawyer && lawyer.verificationDocuments) {
       for (const doc of lawyer.verificationDocuments) {
         if (doc.publicId) {
           try {
             await cloudinary.uploader.destroy(doc.publicId);
-            console.log('✅ Deleted from Cloudinary:', doc.publicId);
+            console.log("✅ Deleted from Cloudinary:", doc.publicId);
           } catch (error) {
-            console.error('❌ Error deleting from Cloudinary:', error);
+            console.error("❌ Error deleting from Cloudinary:", error);
           }
         }
       }

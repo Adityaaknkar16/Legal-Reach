@@ -21,7 +21,11 @@ import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
 import './LawyerDashboard.css';
 
-const socket = io.connect("http://localhost:3000");
+const socket = io("http://localhost:3000", {
+  auth: {
+    token: localStorage.getItem('token') || ''
+  }
+});
 
 const LawyerDashboard = () => {
   const [requests, setRequests] = useState([]);

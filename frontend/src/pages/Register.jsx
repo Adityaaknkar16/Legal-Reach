@@ -29,11 +29,17 @@ const Register = () => {
     setSuccess('');
     setLoading(true);
 
+    const cleanEmail = formData.email.trim().toLowerCase();
+
     try {
-      await axios.post('http://localhost:3000/api/auth/register', formData);
+      await axios.post('http://localhost:3000/api/auth/register', {
+        ...formData,
+        name: formData.name.trim(),
+        email: cleanEmail
+      });
       setSuccess("Registration successful! OTP sent to your email.");
       setTimeout(() => {
-        navigate('/verify-otp', { state: { email: formData.email } });
+        navigate('/verify-otp', { state: { email: cleanEmail } });
       }, 1500);
     } catch (err) {
       setError(err.response?.data?.message || "Error registering. User might already exist.");

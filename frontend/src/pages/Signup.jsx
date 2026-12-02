@@ -34,18 +34,25 @@ const Signup = () => {
     setSuccess('');
     setLoading(true);
 
+    const cleanEmail = formData.email.trim().toLowerCase();
+
     try {
       const res = await fetch('http://localhost:3000/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, role: 'client' }),
+        body: JSON.stringify({ 
+          name: formData.name.trim(), 
+          email: cleanEmail, 
+          password: formData.password, 
+          role: 'client' 
+        }),
       });
       const data = await res.json();
       
       if (res.ok) {
         setSuccess("OTP sent to your email. Redirecting to verification...");
         setTimeout(() => {
-          navigate('/verify-otp', { state: { email: formData.email } });
+          navigate('/verify-otp', { state: { email: cleanEmail } });
         }, 1500);
       } else {
         setError(data.message || "Signup failed. Please try again.");

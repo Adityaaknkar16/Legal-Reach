@@ -18,7 +18,11 @@ import {
 } from 'lucide-react';
 import './ServicePage.css';
 
-const socket = io.connect("http://localhost:3000");
+const socket = io("http://localhost:3000", {
+  auth: {
+    token: localStorage.getItem('token') || ''
+  }
+});
 
 const ServicePage = () => {
   const [lawyers, setLawyers] = useState([]);
@@ -442,9 +446,6 @@ const ServicePage = () => {
                 <X size={14} /> Reject
               </button>
             </div>
-          </div>
-        </div>
-      )}
           </div>
         </div>
       )}

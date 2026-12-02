@@ -29,22 +29,20 @@ const userSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function() {
   // Skip if password not modified
   if (!this.isModified('password')) {
-    return next();
+    return;
   }
 
- 
-  if (this.password.startsWith('$2a$') || this.password.startsWith('$2b$')) {
+  if (typeof this.password === 'string' && (this.password.startsWith('$2a$') || this.password.startsWith('$2b$'))) {
     console.log('Password already hashed, skipping hash');
-    return next();
+    return;
   }
 
   // Hash new password
-  console.log(' Hashing new password');
+  console.log('Hashing new password');
   this.password = await bcryptjs.hash(this.password, 10);
-  next();
 });
 
 export default mongoose.model('User', userSchema);
