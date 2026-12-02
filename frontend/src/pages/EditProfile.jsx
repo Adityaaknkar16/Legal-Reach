@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Camera, ArrowLeft, CheckCircle2, User, Phone, MapPin, Briefcase, FileText, Building2 } from 'lucide-react';
+import { EditProfileSkeleton } from '../components/Skeleton';
 import './EditProfile.css';
 
 const EditProfile = () => {
@@ -156,7 +157,7 @@ const EditProfile = () => {
   };
 
   if (loading) {
-    return <div className="edit-profile-loading">Loading your profile...</div>;
+    return <EditProfileSkeleton />;
   }
 
   const specializations = [

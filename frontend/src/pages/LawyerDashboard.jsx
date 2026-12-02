@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
+import { LawyerDashboardSkeleton } from '../components/Skeleton';
 import './LawyerDashboard.css';
 
 const socket = io("http://localhost:3000", {
@@ -142,7 +143,7 @@ const LawyerDashboard = () => {
   };
 
   if (loading) {
-    return <div className="dashboard-container"><p>Loading...</p></div>;
+    return <LawyerDashboardSkeleton />;
   }
 
   return (

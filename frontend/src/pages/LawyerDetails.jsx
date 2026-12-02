@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { ShieldCheck, AlertCircle, CheckCircle2, Calendar, Clock, Send } from 'lucide-react';
+import { LawyerDetailsSkeleton } from '../components/Skeleton';
 import './LawyerDetails.css';
 
 const LawyerDetails = () => {
@@ -96,7 +97,7 @@ const LawyerDetails = () => {
   };
 
   if (loading) {
-    return <div className="loading-screen">Loading lawyer details...</div>;
+    return <LawyerDetailsSkeleton />;
   }
 
   if (!lawyer) {

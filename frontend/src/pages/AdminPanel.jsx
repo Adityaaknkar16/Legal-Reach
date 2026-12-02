@@ -13,6 +13,7 @@ import {
   X, 
   ShieldCheck 
 } from 'lucide-react';
+import { AdminApplicationsSkeleton } from '../components/Skeleton';
 import './AdminPanel.css';
 
 const AdminPanel = () => {
@@ -20,6 +21,7 @@ const AdminPanel = () => {
   const [allLawyers, setAllLawyers] = useState([]);
   const [activeTab, setActiveTab] = useState('pending');
   const [selectedLawyer, setSelectedLawyer] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const [previewModal, setPreviewModal] = useState(null); // { url, publicId, type, title }
   const [pdfViewMode, setPdfViewMode] = useState('continuous'); // 'continuous' | 'pages' | 'proxy' | 'gdocs'
@@ -40,6 +42,7 @@ const AdminPanel = () => {
 
   const fetchLawyers = async () => {
     try {
+      setLoading(true);
       const token = localStorage.getItem('token');
       if (!token) {
         navigate('/login');
@@ -62,6 +65,8 @@ const AdminPanel = () => {
         return;
       }
       setStatusMessage({ type: 'error', text: 'Failed to fetch lawyer applications. Please check connection.' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -224,68 +229,74 @@ const AdminPanel = () => {
       </div>
 
       <div className="lawyer-list">
-        {activeTab === 'pending' && pendingLawyers.length === 0 && (
-          <p className="empty-state">No pending applications</p>
-        )}
+        {loading ? (
+          <AdminApplicationsSkeleton count={3} />
+        ) : (
+          <>
+            {activeTab === 'pending' && pendingLawyers.length === 0 && (
+              <p className="empty-state">No pending applications</p>
+            )}
 
-        {activeTab === 'pending' && pendingLawyers.map(lawyer => (
-          <div key={lawyer._id} className="lawyer-card">
-            <div className="lawyer-info">
-              <h3>{lawyer.name}</h3>
-              <p><strong>Email:</strong> {lawyer.email}</p>
-              <p><strong>Bar Council Reg:</strong> {lawyer.barCouncilRegNumber}</p>
-              <p><strong>State:</strong> {lawyer.stateBarCouncil}</p>
-              <p><strong>Specialization:</strong> {lawyer.specialization}</p>
-              <p><strong>City:</strong> {lawyer.city}</p>
-              <p><strong>Phone:</strong> {lawyer.phone}</p>
-              <p className="status-badge status-pending">Status: {lawyer.status}</p>
-            </div>
-            <div className="lawyer-actions">
-              <button className="btn-view" onClick={() => setSelectedLawyer(lawyer)}>
-                View Details
-              </button>
-              <button className="btn-approve" onClick={() => handleApprove(lawyer._id)}>
-                Approve
-              </button>
-              <button className="btn-reject" onClick={() => handleReject(lawyer._id)}>
-                Reject
-              </button>
-            </div>
-          </div>
-        ))}
-
-        {activeTab === 'all' && allLawyers.map(lawyer => (
-          <div key={lawyer._id} className="lawyer-card">
-            <div className="lawyer-info">
-              <h3>{lawyer.name}</h3>
-              <p><strong>Email:</strong> {lawyer.email}</p>
-              <p><strong>Bar Council Reg:</strong> {lawyer.barCouncilRegNumber}</p>
-              <p><strong>Specialization:</strong> {lawyer.specialization}</p>
-              <p><strong>City:</strong> {lawyer.city}</p>
-              <p className={`status-badge status-${lawyer.status}`}>
-                Status: {lawyer.status}
-              </p>
-            </div>
-            <div className="lawyer-actions">
-              <button className="btn-view" onClick={() => setSelectedLawyer(lawyer)}>
-                View Details
-              </button>
-              {lawyer.status === 'pending' && (
-                <>
+            {activeTab === 'pending' && pendingLawyers.map(lawyer => (
+              <div key={lawyer._id} className="lawyer-card">
+                <div className="lawyer-info">
+                  <h3>{lawyer.name}</h3>
+                  <p><strong>Email:</strong> {lawyer.email}</p>
+                  <p><strong>Bar Council Reg:</strong> {lawyer.barCouncilRegNumber}</p>
+                  <p><strong>State:</strong> {lawyer.stateBarCouncil}</p>
+                  <p><strong>Specialization:</strong> {lawyer.specialization}</p>
+                  <p><strong>City:</strong> {lawyer.city}</p>
+                  <p><strong>Phone:</strong> {lawyer.phone}</p>
+                  <p className="status-badge status-pending">Status: {lawyer.status}</p>
+                </div>
+                <div className="lawyer-actions">
+                  <button className="btn-view" onClick={() => setSelectedLawyer(lawyer)}>
+                    View Details
+                  </button>
                   <button className="btn-approve" onClick={() => handleApprove(lawyer._id)}>
                     Approve
                   </button>
                   <button className="btn-reject" onClick={() => handleReject(lawyer._id)}>
                     Reject
                   </button>
-                </>
-              )}
-              <button className="btn-delete" onClick={() => handleDelete(lawyer._id)}>
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
+                </div>
+              </div>
+            ))}
+
+            {activeTab === 'all' && allLawyers.map(lawyer => (
+              <div key={lawyer._id} className="lawyer-card">
+                <div className="lawyer-info">
+                  <h3>{lawyer.name}</h3>
+                  <p><strong>Email:</strong> {lawyer.email}</p>
+                  <p><strong>Bar Council Reg:</strong> {lawyer.barCouncilRegNumber}</p>
+                  <p><strong>Specialization:</strong> {lawyer.specialization}</p>
+                  <p><strong>City:</strong> {lawyer.city}</p>
+                  <p className={`status-badge status-${lawyer.status}`}>
+                    Status: {lawyer.status}
+                  </p>
+                </div>
+                <div className="lawyer-actions">
+                  <button className="btn-view" onClick={() => setSelectedLawyer(lawyer)}>
+                    View Details
+                  </button>
+                  {lawyer.status === 'pending' && (
+                    <>
+                      <button className="btn-approve" onClick={() => handleApprove(lawyer._id)}>
+                        Approve
+                      </button>
+                      <button className="btn-reject" onClick={() => handleReject(lawyer._id)}>
+                        Reject
+                      </button>
+                    </>
+                  )}
+                  <button className="btn-delete" onClick={() => handleDelete(lawyer._id)}>
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
       </div>
 
       {selectedLawyer && (

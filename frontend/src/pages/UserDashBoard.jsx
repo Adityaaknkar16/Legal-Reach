@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
+import { DashboardCardsSkeleton } from '../components/Skeleton';
 import './UserDashboard.css';
 
 const UserDashboard = () => {
@@ -163,7 +164,7 @@ const UserDashboard = () => {
       </div>
 
       {loading ? (
-        <div className="dashboard-loading">Loading your dashboard...</div>
+        <DashboardCardsSkeleton count={3} />
       ) : (
         <div className="dashboard-content">
           {activeTab === 'appointments' && (

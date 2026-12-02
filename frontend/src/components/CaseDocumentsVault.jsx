@@ -14,6 +14,7 @@ import {
   FileCheck2,
   FolderOpen
 } from 'lucide-react';
+import { VaultSkeleton } from './Skeleton';
 import './CaseDocumentsVault.css';
 
 const CaseDocumentsVault = ({ currentUserId }) => {
@@ -229,7 +230,7 @@ const CaseDocumentsVault = ({ currentUserId }) => {
 
       {/* Document Grid / Empty State */}
       {loading ? (
-        <div className="vault-loading">Loading secure case files...</div>
+        <VaultSkeleton count={6} />
       ) : filteredDocs.length === 0 ? (
         <div className="vault-empty-state">
           <FolderOpen size={48} className="empty-icon" />

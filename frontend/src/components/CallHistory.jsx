@@ -14,6 +14,7 @@ import {
   Shield,
   Activity
 } from 'lucide-react';
+import { CallHistorySkeleton } from './Skeleton';
 import './CallHistory.css';
 
 const CallHistory = ({ currentUserId }) => {
@@ -158,7 +159,7 @@ const CallHistory = ({ currentUserId }) => {
 
       {/* Call History List */}
       {loading ? (
-        <div className="call-loading">Loading consultation call logs...</div>
+        <CallHistorySkeleton count={4} />
       ) : filteredCalls.length === 0 ? (
         <div className="call-empty-state">
           <PhoneCall size={44} className="empty-call-icon" />

@@ -140,39 +140,99 @@ mongoose
 
 io.use(socketAuthMiddleware);
 
+const onlineUsers = new Map();
+
 io.on("connection", (socket) => {
   console.log(`User connected: ${socket.userId}`);
 
+  if (socket.userId) {
+    if (!onlineUsers.has(socket.userId)) {
+      onlineUsers.set(socket.userId, new Set());
+    }
+    onlineUsers.get(socket.userId).add(socket.id);
+    io.emit("user_status", { userId: socket.userId, online: true });
+  }
+
   socket.on("join_room", (userId) => {
     socket.join(userId);
-    console.log(`User ${socket.userId} joined room ${userId}`);
+    if (userId) {
+      if (!onlineUsers.has(userId)) {
+        onlineUsers.set(userId, new Set());
+      }
+      onlineUsers.get(userId).add(socket.id);
+      io.emit("user_status", { userId, online: true });
+      socket.emit("online_users", Array.from(onlineUsers.keys()));
+    }
   });
 
-  socket.on("send_message", async (data) => {
+  socket.on("typing_start", ({ senderId, receiverId }) => {
+    if (receiverId) {
+      io.to(receiverId).emit("typing_start", { senderId });
+    }
+  });
+
+  socket.on("typing_stop", ({ senderId, receiverId }) => {
+    if (receiverId) {
+      io.to(receiverId).emit("typing_stop", { senderId });
+    }
+  });
+
+  socket.on("mark_read", async ({ senderId, receiverId }) => {
+    try {
+      if (!senderId || !receiverId) return;
+      await Message.updateMany(
+        { sender: senderId, receiver: receiverId, status: { $ne: "read" } },
+        { $set: { status: "read" } }
+      );
+      io.to(senderId).emit("messages_read", { readerId: receiverId, senderId });
+    } catch (err) {
+      console.error("Mark read error:", err.message);
+    }
+  });
+
+  socket.on("send_message", async (data, ack) => {
     try {
       if (socket.userId !== data.sender) {
+        if (typeof ack === "function") ack({ ok: false, message: "Unauthorized: sender mismatch" });
         socket.emit("error", { message: "Unauthorized: sender mismatch" });
         return;
       }
 
+      const receiverOnline = onlineUsers.has(data.receiver) && onlineUsers.get(data.receiver).size > 0;
+      const initialStatus = receiverOnline ? "delivered" : "sent";
+      const conversationId = data.conversationId || [data.sender, data.receiver].sort().join("_");
+
       if (data.isE2EE) {
-        // End-to-End Encrypted: server stores and relays ciphertext only, never plaintext
         const messageToSave = {
+          conversationId,
           sender: data.sender,
           receiver: data.receiver,
-          message: data.message,
+          type: data.type || "text",
+          message: data.message || "",
+          audioUrl: data.audioUrl || null,
+          duration: data.duration || 0,
+          stats: Array.isArray(data.stats) ? data.stats : [],
+          attachments: Array.isArray(data.attachments) ? data.attachments : [],
+          appointmentData: data.appointmentData || undefined,
           fileUrl: data.fileUrl || null,
           fileType: data.fileType || null,
           fileName: data.fileName || null,
+          status: initialStatus,
           isEncrypted: true,
           isE2EE: true,
           createdAt: data.createdAt || new Date(),
         };
 
-        const newMessage = new Message(messageToSave);
-        await newMessage.save();
+        const savedDoc = await Message.create(messageToSave);
+        const payload = {
+          ...savedDoc.toObject(),
+          senderId: data.sender,
+          text: savedDoc.message,
+          tempId: data.tempId
+        };
 
-        io.to(data.receiver).emit("receive_message", messageToSave);
+        io.to(data.receiver).emit("receive_message", payload);
+        if (typeof ack === "function") ack({ ok: true, message: payload });
         return;
       }
 
@@ -181,12 +241,20 @@ io.on("connection", (socket) => {
       const encryptedData = encryptMessage(data.message || "", roomKey);
 
       const messageToSave = {
+        conversationId,
         sender: data.sender,
         receiver: data.receiver,
+        type: data.type || "text",
         message: "[Encrypted]",
+        audioUrl: data.audioUrl || null,
+        duration: data.duration || 0,
+        stats: Array.isArray(data.stats) ? data.stats : [],
+        attachments: Array.isArray(data.attachments) ? data.attachments : [],
+        appointmentData: data.appointmentData || undefined,
         fileUrl: data.fileUrl || null,
         fileType: data.fileType || null,
         fileName: data.fileName || null,
+        status: initialStatus,
         encrypted: encryptedData.encrypted,
         iv: encryptedData.iv,
         authTag: encryptedData.authTag,
@@ -195,18 +263,24 @@ io.on("connection", (socket) => {
         createdAt: data.createdAt || new Date(),
       };
 
-      const newMessage = new Message(messageToSave);
-      await newMessage.save();
-
-      io.to(data.receiver).emit("receive_message", {
+      const savedDoc = await Message.create(messageToSave);
+      const payload = {
         ...data,
+        _id: savedDoc._id,
+        conversationId,
+        senderId: data.sender,
+        status: initialStatus,
         encrypted: encryptedData.encrypted,
         iv: encryptedData.iv,
         authTag: encryptedData.authTag,
         isE2EE: false,
-      });
+      };
+
+      io.to(data.receiver).emit("receive_message", payload);
+      if (typeof ack === "function") ack({ ok: true, message: payload });
     } catch (err) {
       console.log("Message save error:", err);
+      if (typeof ack === "function") ack({ ok: false, message: "Failed to send message" });
       socket.emit("error", { message: "Failed to send message" });
     }
   });
@@ -303,6 +377,14 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     console.log(`User disconnected: ${socket.userId}`);
+    if (socket.userId && onlineUsers.has(socket.userId)) {
+      const sockets = onlineUsers.get(socket.userId);
+      sockets.delete(socket.id);
+      if (sockets.size === 0) {
+        onlineUsers.delete(socket.userId);
+        io.emit("user_status", { userId: socket.userId, online: false, lastSeen: new Date().toISOString() });
+      }
+    }
   });
 });
 
