@@ -6,8 +6,8 @@ import { WifiOff } from 'lucide-react';
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
 import { bindChatSocketListeners } from '../utils/socketListeners';
-import { useCall } from '../context/CallContext';
-import { useToast } from '../context/ToastContext';
+import { useCall } from '../context/useCall';
+import { useToast } from '../context/useToast';
 import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
 import { USE_MOCK_CHAT, MOCK_CONVERSATIONS, MOCK_MESSAGES_BY_PEER } from '../data/mockChatData';
 import {
@@ -47,11 +47,18 @@ const ChatPage = () => {
   const initialReceiverName = searchParams.get('receiverName');
   const mockQuery = searchParams.get('mock') === 'true';
 
-  const user = useMemo(() => JSON.parse(localStorage.getItem('user') || 'null'), []);
+  const user = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || 'null');
+    } catch {
+      return null;
+    }
+  }, []);
+  const currentUserId = user?._id || '';
   const token = localStorage.getItem('token');
 
   const [useMock, setUseMock] = useState(USE_MOCK_CHAT || mockQuery);
-  const [loadingConvs, setLoadingConvs] = useState(true);
+  const [loadingConvs, setLoadingConvs] = useState(Boolean(token || USE_MOCK_CHAT || mockQuery));
   const [searchQuery, setSearchQuery] = useState('');
   const [showMediaOnly, setShowMediaOnly] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
@@ -82,8 +89,14 @@ const ChatPage = () => {
   const typingTimerRef = useRef(null);
   const selectedPeerIdRef = useRef(selectedPeerId);
   const pendingQueueRef = useRef(pendingQueue);
-  selectedPeerIdRef.current = selectedPeerId;
-  pendingQueueRef.current = pendingQueue;
+
+  useEffect(() => {
+    selectedPeerIdRef.current = selectedPeerId;
+  }, [selectedPeerId]);
+
+  useEffect(() => {
+    pendingQueueRef.current = pendingQueue;
+  }, [pendingQueue]);
 
   useEffect(() => {
     if (!useMock && (!user || !token)) {
@@ -107,7 +120,7 @@ const ChatPage = () => {
 
   // Initialize authenticated singleton socket + Redux listeners
   useEffect(() => {
-    if (useMock || !user?._id || !token) return undefined;
+    if (useMock || !currentUserId || !token) return undefined;
     const socket = initSocket(token);
     if (!socket) return undefined;
 
@@ -127,7 +140,7 @@ const ChatPage = () => {
     const unbind = bindChatSocketListeners({
       socket,
       dispatch,
-      currentUserId: user._id,
+      currentUserId,
       getSelectedPeerId: () => selectedPeerIdRef.current,
       onReconnectFlush: flushQueue
     });
@@ -135,12 +148,11 @@ const ChatPage = () => {
     return () => {
       unbind();
     };
-  }, [useMock, user?._id, token, dispatch]);
+  }, [useMock, currentUserId, token, dispatch]);
 
   // Fetch conversations
   useEffect(() => {
     if (useMock) {
-      setLoadingConvs(true);
       const timer = setTimeout(() => {
         dispatch(setConversations(MOCK_CONVERSATIONS));
         dispatch(selectPeer(MOCK_CONVERSATIONS[0]._id));
@@ -150,7 +162,6 @@ const ChatPage = () => {
     }
 
     if (!token) return undefined;
-    setLoadingConvs(true);
     axios
       .get(`${API_URL}/api/chat/conversations`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => {
@@ -160,7 +171,7 @@ const ChatPage = () => {
           if (!list.some((c) => c._id === initialReceiverId)) {
             dispatch(upsertConversationPeer({
               _id: initialReceiverId,
-              conversationId: getConvId(user._id, initialReceiverId),
+              conversationId: getConvId(currentUserId, initialReceiverId),
               name: initialReceiverName || 'Consultation Peer',
               role: 'lawyer',
               unreadCount: 0,
@@ -175,17 +186,18 @@ const ChatPage = () => {
       .catch((err) => console.error('Load conversations error:', err))
       .finally(() => setLoadingConvs(false));
     return undefined;
-  }, [useMock, token, initialReceiverId, initialReceiverName, user?._id, dispatch]);
+  }, [useMock, token, initialReceiverId, initialReceiverName, currentUserId, dispatch]);
+
+  const activePeerId = selectedPeer?._id || '';
 
   // Fetch initial messages (newest-first cursor API -> reverse to chronological display)
   useEffect(() => {
-    if (!selectedPeer || !activeConvId) return;
-    setShowMediaOnly(false);
+    if (!activePeerId || !activeConvId) return;
 
     if (useMock) {
       dispatch(setInitialMessages({
         conversationId: activeConvId,
-        messages: MOCK_MESSAGES_BY_PEER[selectedPeer._id] || [],
+        messages: MOCK_MESSAGES_BY_PEER[activePeerId] || [],
         hasMore: false
       }));
       return;
@@ -204,13 +216,13 @@ const ChatPage = () => {
           nextCursor: res.data?.nextCursor,
           hasMore: Boolean(res.data?.hasMore)
         }));
-        initSocket(token)?.emit('message:read', { conversationId: activeConvId, peerId: selectedPeer._id });
+        initSocket(token)?.emit('message:read', { conversationId: activeConvId, peerId: activePeerId });
       })
       .catch((err) => {
         console.error('Fetch history error:', err);
         dispatch(setPaginationState({ conversationId: activeConvId, loading: false }));
       });
-  }, [selectedPeer?._id, activeConvId, useMock, token, dispatch]);
+  }, [activePeerId, activeConvId, useMock, token, dispatch]);
 
   const loadOlderMessages = () => {
     if (useMock || !activeConvId || !pagination.hasMore || pagination.loadingMore || !pagination.nextCursor) return;
@@ -453,11 +465,18 @@ const ChatPage = () => {
           selectedId={selectedPeer?._id || null}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          onSelect={(conv) => dispatch(selectPeer(conv._id))}
+          onSelect={(conv) => {
+            setShowMediaOnly(false);
+            dispatch(selectPeer(conv._id));
+          }}
           loading={loadingConvs}
           formatPreview={(lastMsg, peerId) => decryptForPeer(lastMsg, peerId)}
           useMock={useMock}
-          onToggleMock={() => setUseMock((v) => !v)}
+          onToggleMock={() => {
+            setLoadingConvs(true);
+            setShowMediaOnly(false);
+            setUseMock((v) => !v);
+          }}
         />
       }
       main={

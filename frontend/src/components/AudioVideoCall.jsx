@@ -12,8 +12,18 @@ const AudioVideoCall = ({ socket, user, receiverId, isInitiator, incomingSignal,
   const connectionRef = useRef();
 
   useEffect(() => {
-    navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+    if (!socket) return undefined;
+    let active = true;
+    let localStream = null;
+
+    navigator.mediaDevices
+      .getUserMedia({ video: true, audio: true })
       .then((currentStream) => {
+        if (!active) {
+          currentStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        localStream = currentStream;
         setStream(currentStream);
         if (myVideo.current) myVideo.current.srcObject = currentStream;
 
@@ -24,8 +34,8 @@ const AudioVideoCall = ({ socket, user, receiverId, isInitiator, incomingSignal,
             socket.emit("callUser", {
               userToCall: receiverId,
               signalData: data,
-              from: user._id,
-              name: user.name,
+              from: user?._id,
+              name: user?.name,
             });
           });
 
@@ -54,13 +64,18 @@ const AudioVideoCall = ({ socket, user, receiverId, isInitiator, incomingSignal,
           connectionRef.current = peer;
           setCallAccepted(true);
         }
-      });
+      })
+      .catch(() => {});
 
     return () => {
+      active = false;
       socket.off("callAccepted");
-      if(connectionRef.current) connectionRef.current.destroy();
+      if (connectionRef.current) connectionRef.current.destroy();
+      if (localStream) {
+        localStream.getTracks().forEach((t) => t.stop());
+      }
     };
-  }, []);
+  }, [socket, user?._id, user?.name, receiverId, isInitiator, incomingSignal]);
 
   const leaveCall = () => {
     setCallEnded(true);

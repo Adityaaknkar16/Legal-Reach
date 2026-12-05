@@ -27,7 +27,7 @@ import {
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
 import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
-import { useCall } from '../context/CallContext';
+import { useCall } from '../context/useCall';
 import { ServiceSkeleton, ChatHistorySkeleton } from '../components/Skeleton';
 import './ServicePage.css';
 
@@ -55,8 +55,10 @@ const ServicePage = () => {
   const navigate = useNavigate();
   const { startCall: startWebRtcCall } = useCall();
 
-  const user = getStoredUser();
-  const isLawyer = user?.role === 'lawyer';
+  const user = useMemo(() => getStoredUser(), []);
+  const currentUserId = user?._id || '';
+  const userRole = user?.role || '';
+  const isLawyer = userRole === 'lawyer';
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -64,7 +66,7 @@ const ServicePage = () => {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (!token || !user) {
+    if (!token || !currentUserId) {
       navigate('/login');
       return;
     }
@@ -75,7 +77,7 @@ const ServicePage = () => {
         const [lawyerRes, chatRes, pendingRes] = await Promise.all([
           axios.get(`${API_URL}/api/auth/lawyers`),
           axios.get(`${API_URL}/api/connect/my-connections`, authConfig),
-          user.role === 'lawyer'
+          userRole === 'lawyer'
             ? axios.get(`${API_URL}/api/connect/pending`, authConfig).catch(() => ({ data: [] }))
             : Promise.resolve({ data: [] })
         ]);
@@ -90,15 +92,16 @@ const ServicePage = () => {
     };
 
     fetchData();
-  }, []);
+  }, [navigate, currentUserId, userRole]);
+
+  const activeChatId = selectedChat?._id || '';
 
   useEffect(() => {
-    if (selectedChat && user?._id) {
+    if (activeChatId && currentUserId) {
       const token = localStorage.getItem('token');
       const socket = initSocket(token);
 
-      setLoadingChat(true);
-      fetch(`${API_URL}/api/chat/history/${selectedChat._id}`, {
+      fetch(`${API_URL}/api/chat/history/${activeChatId}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -112,7 +115,7 @@ const ServicePage = () => {
       const handleReceiveMessage = (data) => {
         const sId = String(data.senderId || data.sender || '');
         const rId = String(data.receiver || '');
-        if (sId === selectedChat._id || (sId === user._id && rId === selectedChat._id)) {
+        if (sId === activeChatId || (sId === currentUserId && rId === activeChatId)) {
           setChatMessages((prev) => [...prev, data]);
         }
       };
@@ -123,7 +126,7 @@ const ServicePage = () => {
       };
     }
     return undefined;
-  }, [selectedChat, user?._id]);
+  }, [activeChatId, currentUserId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -131,10 +134,10 @@ const ServicePage = () => {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (token) {
+    if (token && currentUserId) {
       initSocket(token);
     }
-  }, [user?._id]);
+  }, [currentUserId]);
 
   const sendMessage = async () => {
     if (chatMessage.trim() === '' || !selectedChat) return;
@@ -531,7 +534,10 @@ const ServicePage = () => {
                           <button
                             type="button"
                             className="lr-service-btn-chat"
-                            onClick={() => setSelectedChat(chatUser)}
+                            onClick={() => {
+                              setLoadingChat(true);
+                              setSelectedChat(chatUser);
+                            }}
                           >
                             <MessageSquare size={15} /> Live Chat
                           </button>

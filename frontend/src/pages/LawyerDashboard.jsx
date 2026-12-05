@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
-import { useCall } from '../context/CallContext';
+import { useCall } from '../context/useCall';
 import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
 import { LawyerDashboardSkeleton } from '../components/Skeleton';
@@ -51,7 +51,7 @@ const LawyerDashboard = () => {
   const [success, setSuccess] = useState(null);
   const navigate = useNavigate();
   const { startCall } = useCall();
-  const user = getStoredUser();
+  const user = useMemo(() => getStoredUser(), []);
 
   useEffect(() => {
     if (user?.role && user.role !== 'lawyer') {
@@ -62,7 +62,7 @@ const LawyerDashboard = () => {
     if (user && token) {
       initSocket(token);
     }
-  }, [user?._id, user?.role, navigate]);
+  }, [user, navigate]);
 
   const fetchDashboardData = useCallback(async () => {
     try {

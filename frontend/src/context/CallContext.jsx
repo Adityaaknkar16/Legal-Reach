@@ -1,16 +1,11 @@
 import React, {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState
 } from 'react';
 import Peer from 'simple-peer/simplepeer.min.js';
 import { getSocket, initSocket } from '../utils/socket';
-
-const PeerCtor =
-  Peer?.default || Peer || (typeof window !== 'undefined' ? window.SimplePeer : null);
 import {
   createRingtonePlayer,
   formatMediaError,
@@ -19,8 +14,10 @@ import {
 import { showDesktopNotification } from '../utils/browserNotifications';
 import IncomingCallModal from '../components/call/IncomingCallModal';
 import ActiveCallModal from '../components/call/ActiveCallModal';
+import { CallContext } from './useCall';
 
-const CallContext = createContext(null);
+const PeerCtor =
+  Peer?.default || Peer || (typeof window !== 'undefined' ? window.SimplePeer : null);
 
 const RING_TIMEOUT_SEC = 30;
 
@@ -44,7 +41,10 @@ export const CallProvider = ({ children }) => {
   const [callState, setCallState] = useState(INITIAL_CALL_STATE);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
-  const [socketRefState, setSocketRefState] = useState(null);
+  const [socketRefState, setSocketRefState] = useState(() => {
+    const token = localStorage.getItem('token');
+    return token ? getSocket() : null;
+  });
 
   const phaseRef = useRef('idle');
   const sessionRef = useRef({
@@ -66,7 +66,9 @@ export const CallProvider = ({ children }) => {
   const ringtoneStopRef = useRef(null);
   const noticeTimerRef = useRef(null);
 
-  phaseRef.current = callState.phase;
+  useEffect(() => {
+    phaseRef.current = callState.phase;
+  }, [callState.phase]);
 
   const clearTimers = useCallback(() => {
     if (ringTimeoutRef.current) {
@@ -581,7 +583,6 @@ export const CallProvider = ({ children }) => {
       }
       setSocketRefState(next);
     };
-    syncSocket();
     window.addEventListener('lr:socket-changed', syncSocket);
     window.addEventListener('storage', syncSocket);
     return () => {
@@ -784,10 +785,4 @@ export const CallProvider = ({ children }) => {
   );
 };
 
-export const useCall = () => {
-  const ctx = useContext(CallContext);
-  if (!ctx) {
-    throw new Error('useCall must be used inside a CallProvider');
-  }
-  return ctx;
-};
+export default CallProvider;

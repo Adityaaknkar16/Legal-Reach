@@ -1,7 +1,5 @@
 import React, {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useState
 } from 'react';
@@ -10,9 +8,8 @@ import { MessageSquare, AlertCircle, X } from 'lucide-react';
 import store from '../store';
 import { getSocket } from '../utils/socket';
 import { showDesktopNotification } from '../utils/browserNotifications';
+import { ToastContext } from './useToast';
 import '../components/notifications/ToastContainer.css';
-
-const ToastContext = createContext(null);
 
 const formatMessageNotificationPreview = (msg) => {
   if (msg?.type === 'call') return msg.text || msg.message || 'Call notification';
@@ -146,4 +143,4 @@ export const ToastProvider = ({ children }) => {
   );
 };
 
-export const useToast = () => useContext(ToastContext);
+export default ToastProvider;

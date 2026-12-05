@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -32,13 +32,15 @@ const CallHistory = ({ currentUserId }) => {
   const navigate = useNavigate();
 
   const token = localStorage.getItem('token');
-  const user = JSON.parse(localStorage.getItem('user')) || {};
-
-  useEffect(() => {
-    fetchCallHistory();
+  const user = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}') || {};
+    } catch {
+      return {};
+    }
   }, []);
 
-  const fetchCallHistory = async () => {
+  const fetchCallHistory = useCallback(async () => {
     try {
       setLoading(true);
       const config = { headers: { Authorization: `Bearer ${token}` } };
@@ -57,7 +59,11 @@ const CallHistory = ({ currentUserId }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    fetchCallHistory();
+  }, [fetchCallHistory]);
 
   const formatDuration = (seconds) => {
     if (!seconds || seconds <= 0) return '0s (Missed)';
@@ -174,7 +180,6 @@ const CallHistory = ({ currentUserId }) => {
             const myIdStr = (user._id || currentUserId)?.toString();
             const isCaller = callerIdStr === myIdStr;
             const otherParticipant = isCaller ? call.receiver : call.caller;
-            const isCompleted = call.status === 'completed';
             const isMissed = call.status === 'missed' || call.status === 'rejected';
 
             return (

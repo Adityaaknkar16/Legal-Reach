@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { Camera, ArrowLeft, CheckCircle2, User, Phone, MapPin, Briefcase, FileText, Building2 } from 'lucide-react';
+import { Camera, ArrowLeft, CheckCircle2, User, Phone, MapPin, Briefcase, Building2 } from 'lucide-react';
 import { EditProfileSkeleton } from '../components/Skeleton';
 import { API_URL } from '../config/env';
 import './EditProfile.css';
@@ -32,17 +32,7 @@ const EditProfile = () => {
   const [previewImage, setPreviewImage] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-
-    fetchProfile();
-  }, [navigate]);
-
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
@@ -74,7 +64,17 @@ const EditProfile = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    fetchProfile();
+  }, [navigate, fetchProfile]);
 
   const handleInputChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
