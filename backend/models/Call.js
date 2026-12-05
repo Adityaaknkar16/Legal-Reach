@@ -22,7 +22,7 @@ const callSchema = new mongoose.Schema({
   },
   status: { 
     type: String, 
-    enum: ['ongoing', 'completed', 'missed', 'rejected'], 
+    enum: ['ongoing', 'completed', 'missed', 'rejected', 'declined'], 
     default: 'ongoing' 
   },
   duration: {

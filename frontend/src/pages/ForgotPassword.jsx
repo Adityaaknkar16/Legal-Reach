@@ -1,11 +1,21 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
-import { Eye, EyeOff, KeyRound, Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
-import './ForgotPassword.css';
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  ArrowLeft,
+  CheckCircle2,
+  AlertCircle,
+  Lock
+} from 'lucide-react';
+import { API_URL } from '../config/env';
+import '../styles/AuthTheme.css';
 
 const ForgotPassword = () => {
-  const [step, setStep] = useState(1); // 1: Enter email, 2: Enter OTP & new password
+  const [step, setStep] = useState(1);
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -16,7 +26,6 @@ const ForgotPassword = () => {
   const [success, setSuccess] = useState('');
   const navigate = useNavigate();
 
-  // Step 1: Send OTP to email
   const handleSendOtp = async (e) => {
     e.preventDefault();
     setError('');
@@ -29,7 +38,7 @@ const ForgotPassword = () => {
 
     try {
       setLoading(true);
-      const res = await axios.post('http://localhost:3000/api/auth/forgot-password', { email });
+      const res = await axios.post(`${API_URL}/api/auth/forgot-password`, { email });
       setSuccess(res.data.message || 'OTP sent to your email.');
       setStep(2);
     } catch (err) {
@@ -40,7 +49,6 @@ const ForgotPassword = () => {
     }
   };
 
-  // Step 2: Verify OTP and Reset Password
   const handleResetPassword = async (e) => {
     e.preventDefault();
     setError('');
@@ -63,7 +71,7 @@ const ForgotPassword = () => {
 
     try {
       setLoading(true);
-      const res = await axios.post('http://localhost:3000/api/auth/reset-password', {
+      const res = await axios.post(`${API_URL}/api/auth/reset-password`, {
         email,
         otp: otp.trim(),
         newPassword
@@ -82,115 +90,134 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="forgot-password-container">
-      <div className="forgot-password-card">
-        <Link to="/login" className="back-link">
-          <ArrowLeft size={16} /> Back to Login
+    <main className="lr-auth-page">
+      <div className="lr-auth-single-card">
+        <Link to="/login" className="lr-auth-back-pill">
+          <ArrowLeft size={15} /> Back to Login
         </Link>
 
-        <div className="card-header">
-          <div className="icon-badge">
-            <KeyRound size={28} />
+        <div style={{ textAlign: 'center' }}>
+          <div className="lr-auth-badge-circle">
+            <KeyRound size={24} />
           </div>
-          <h2>Reset Your Password</h2>
-          <p>
-            {step === 1 
-              ? "Enter your registered email and we'll send you an OTP to reset your password." 
-              : `Enter the 6-digit code sent to ${email} along with your new password.`}
+          <h1 className="lr-auth-heading">Reset Your Password</h1>
+          <p className="lr-auth-sub">
+            {step === 1
+              ? "Enter your registered email and we'll send an OTP to reset your password."
+              : `Enter the 6-digit code sent to ${email} and choose a new password.`}
           </p>
         </div>
 
-        {error && <div className="alert-box alert-error">{error}</div>}
+        {error && (
+          <div className="lr-auth-alert is-error" role="alert">
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
         {success && (
-          <div className="alert-box alert-success">
-            <CheckCircle2 size={18} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'text-bottom' }} />
-            {success}
+          <div className="lr-auth-alert is-success" role="status">
+            <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+            <span>{success}</span>
           </div>
         )}
 
         {step === 1 ? (
-          <form onSubmit={handleSendOtp} className="reset-form">
-            <div className="form-group">
-              <label>Email Address</label>
-              <div className="input-with-icon">
-                <Mail size={18} className="field-icon" />
+          <form onSubmit={handleSendOtp} className="lr-auth-form">
+            <div className="lr-auth-field">
+              <label htmlFor="lr-fp-email">Email Address</label>
+              <div className="lr-auth-input-wrap">
+                <Mail size={16} className="lr-auth-input-icon" aria-hidden="true" />
                 <input
+                  id="lr-fp-email"
                   type="email"
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  className="lr-auth-input has-icon"
                   required
                 />
               </div>
             </div>
 
-            <button type="submit" className="submit-btn" disabled={loading}>
+            <button type="submit" className="lr-auth-submit" disabled={loading}>
               {loading ? 'Sending Code...' : 'Send Verification Code'}
             </button>
           </form>
         ) : (
-          <form onSubmit={handleResetPassword} className="reset-form">
-            <div className="form-group">
-              <label>6-Digit Verification Code (OTP)</label>
+          <form onSubmit={handleResetPassword} className="lr-auth-form">
+            <div className="lr-auth-field">
+              <label htmlFor="lr-fp-otp">6-Digit Verification Code (OTP)</label>
               <input
+                id="lr-fp-otp"
                 type="text"
-                placeholder="e.g. 123456"
+                placeholder="123456"
                 maxLength={6}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
-                className="otp-input"
+                className="lr-auth-input lr-auth-otp-input"
                 required
               />
             </div>
 
-            <div className="form-group">
-              <label>New Password</label>
-              <div className="password-input-wrapper">
+            <div className="lr-auth-field">
+              <label htmlFor="lr-fp-newpass">New Password</label>
+              <div className="lr-auth-input-wrap">
+                <Lock size={16} className="lr-auth-input-icon" aria-hidden="true" />
                 <input
+                  id="lr-fp-newpass"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Minimum 6 characters"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
+                  className="lr-auth-input has-icon has-toggle"
                   required
                 />
                 <button
                   type="button"
-                  className="password-toggle-btn"
+                  className="lr-auth-eye-btn"
                   onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
 
-            <div className="form-group">
-              <label>Confirm New Password</label>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Re-enter new password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-              />
+            <div className="lr-auth-field">
+              <label htmlFor="lr-fp-confirm">Confirm New Password</label>
+              <div className="lr-auth-input-wrap">
+                <Lock size={16} className="lr-auth-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-fp-confirm"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Re-enter new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="lr-auth-input has-icon"
+                  required
+                />
+              </div>
             </div>
 
-            <button type="submit" className="submit-btn" disabled={loading}>
+            <button type="submit" className="lr-auth-submit" disabled={loading}>
               {loading ? 'Updating Password...' : 'Reset Password'}
             </button>
 
-            <button
-              type="button"
-              className="resend-btn"
-              onClick={handleSendOtp}
-              disabled={loading}
-            >
-              Didn't receive the code? Resend OTP
-            </button>
+            <div style={{ textAlign: 'center' }}>
+              <button
+                type="button"
+                className="lr-auth-resend-btn"
+                onClick={handleSendOtp}
+                disabled={loading}
+              >
+                Didn&apos;t receive the code? Resend OTP
+              </button>
+            </div>
           </form>
         )}
       </div>
-    </div>
+    </main>
   );
 };
 

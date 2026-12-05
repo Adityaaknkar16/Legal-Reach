@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@reduxjs/toolkit": "^2.5.0",
     "axios": "^1.13.5",
     "buffer": "^6.0.3",
     "crypto-js": "^4.2.0",

@@ -1,176 +1,441 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import {
+  Search,
+  MapPin,
+  SlidersHorizontal,
+  ShieldCheck,
+  Briefcase,
+  Award,
+  Phone,
+  ArrowRight,
+  Scale,
+  X,
+  RotateCw
+} from 'lucide-react';
 import { LawyerCardSkeleton } from '../components/Skeleton';
+import { API_URL } from '../config/env';
 import './FindLawyers.css';
+
+const SPECIALIZATIONS = [
+  'All Specializations',
+  'Criminal Defense',
+  'Family Law',
+  'Corporate Law',
+  'Property Law',
+  'Civil Litigation',
+  'Consumer Law',
+  'Labor & Employment Law',
+  'Tax Law',
+  'Intellectual Property Law',
+  'Constitutional Law'
+];
+
+const QUICK_PILLS = [
+  'All Specializations',
+  'Criminal Defense',
+  'Family Law',
+  'Corporate Law',
+  'Property Law',
+  'Civil Litigation'
+];
+
+const parseExperienceYears = (val) => {
+  const num = parseInt(String(val || ''), 10);
+  return Number.isNaN(num) ? 0 : num;
+};
 
 const FindLawyers = () => {
   const location = useLocation();
   const [lawyers, setLawyers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchName, setSearchName] = useState(location.state?.searchName || location.state?.query || '');
+  const [fetchError, setFetchError] = useState('');
+  const [searchName, setSearchName] = useState(
+    location.state?.searchName || location.state?.query || ''
+  );
   const [searchCity, setSearchCity] = useState(location.state?.searchCity || '');
-  const [selectedSpecialization, setSelectedSpecialization] = useState(location.state?.filterSpecialization || '');
-
-  const specializations = [
-    'All Specializations',
-    'Criminal Defense',
-    'Family Law',
-    'Corporate Law',
-    'Property Law',
-    'Civil Litigation',
-    'Consumer Law',
-    'Labor & Employment Law',
-    'Tax Law',
-    'Intellectual Property Law',
-    'Constitutional Law'
-  ];
+  const [selectedSpecialization, setSelectedSpecialization] = useState(
+    location.state?.filterSpecialization || ''
+  );
+  const [sortBy, setSortBy] = useState('recommended');
 
   useEffect(() => {
-    fetchLawyers();
-  }, []);
+    if (!location.state) return;
+    if (location.state.searchName !== undefined || location.state.query !== undefined) {
+      setSearchName(location.state.searchName || location.state.query || '');
+    }
+    if (location.state.searchCity !== undefined) {
+      setSearchCity(location.state.searchCity || '');
+    }
+    if (location.state.filterSpecialization !== undefined) {
+      setSelectedSpecialization(location.state.filterSpecialization || '');
+    }
+  }, [location.state]);
 
-  const fetchLawyers = async () => {
+  const fetchLawyers = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await axios.get('http://localhost:3000/api/auth/lawyers');
-      setLawyers(response.data);
+      setFetchError('');
+      const response = await axios.get(`${API_URL}/api/auth/lawyers`, { timeout: 8000 });
+      setLawyers(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.error('Error fetching lawyers:', error);
+      setFetchError(
+        error.response?.data?.message ||
+          'Unable to reach the server right now. Make sure the backend is running.'
+      );
       setLawyers([]);
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    fetchLawyers();
+  }, [fetchLawyers]);
+
+  const clearAllFilters = () => {
+    setSearchName('');
+    setSearchCity('');
+    setSelectedSpecialization('');
+    setSortBy('recommended');
   };
 
-  const filteredLawyers = lawyers.filter(lawyer => {
-    const matchesName = !searchName || lawyer.name.toLowerCase().includes(searchName.toLowerCase());
-    const matchesCity = !searchCity || lawyer.city?.toLowerCase().includes(searchCity.toLowerCase());
-    const matchesSpec = !selectedSpecialization || 
-                        selectedSpecialization === 'All Specializations' || 
-                        lawyer.specialization === selectedSpecialization;
-    return matchesName && matchesCity && matchesSpec;
-  });
+  const hasActiveFilters = Boolean(
+    searchName.trim() ||
+      searchCity.trim() ||
+      (selectedSpecialization && selectedSpecialization !== 'All Specializations')
+  );
+
+  const filteredLawyers = useMemo(() => {
+    const q = searchName.trim().toLowerCase();
+    const cityQ = searchCity.trim().toLowerCase();
+
+    const list = lawyers.filter((lawyer) => {
+      const nameStr = (lawyer.name || '').toLowerCase();
+      const specStr = (lawyer.specialization || '').toLowerCase();
+      const bioStr = (lawyer.bio || '').toLowerCase();
+      const matchesQuery = !q || nameStr.includes(q) || specStr.includes(q) || bioStr.includes(q);
+      const matchesCity = !cityQ || (lawyer.city || '').toLowerCase().includes(cityQ);
+      const matchesSpec =
+        !selectedSpecialization ||
+        selectedSpecialization === 'All Specializations' ||
+        lawyer.specialization === selectedSpecialization;
+      return matchesQuery && matchesCity && matchesSpec;
+    });
+
+    if (sortBy === 'experience') {
+      return [...list].sort(
+        (a, b) => parseExperienceYears(b.experience) - parseExperienceYears(a.experience)
+      );
+    }
+    if (sortBy === 'name') {
+      return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    }
+    return list;
+  }, [lawyers, searchName, searchCity, selectedSpecialization, sortBy]);
 
   return (
-    <div className="find-lawyers-container">
-      <div className="filters-sidebar">
-        <h3>Filter Lawyers</h3>
-        
-        <div className="filter-group">
-          <label>Lawyer Name</label>
-          <input 
-            type="text" 
-            placeholder="Enter name" 
-            value={searchName}
-            onChange={(e) => setSearchName(e.target.value)}
-            className="filter-input"
-          />
-        </div>
-        
-        <div className="filter-group">
-          <label>City</label>
-          <input 
-            type="text" 
-            placeholder="e.g. Pune" 
-            value={searchCity}
-            onChange={(e) => setSearchCity(e.target.value)}
-            className="filter-input"
-          />
-        </div>
-        
-        <div className="filter-group">
-          <label>Specialization</label>
-          <select 
-            value={selectedSpecialization || 'All Specializations'}
-            onChange={(e) => setSelectedSpecialization(e.target.value === 'All Specializations' ? '' : e.target.value)}
-            className="filter-select"
-          >
-            {specializations.map((spec, index) => (
-              <option key={index} value={spec}>{spec}</option>
-            ))}
-          </select>
-        </div>
+    <main className="lr-find-page">
+      <div className="lr-find-shell">
+        <header className="lr-find-hero">
+          <div className="lr-find-eyebrow">
+            <span className="lr-find-eyebrow-dot" aria-hidden="true" />
+            <span>Bar-Verified Advocate Directory</span>
+          </div>
+          <h1 className="lr-find-title">Find the Right Lawyer for Your Case</h1>
+          <p className="lr-find-subtitle">
+            Browse verified legal specialists by practice area, experience, and city. View full
+            credentials and start private encrypted consultations.
+          </p>
 
-        <button 
-          onClick={() => {
-            setSearchName('');
-            setSearchCity('');
-            setSelectedSpecialization('');
-          }}
-          className="clear-filters-btn"
-        >
-          Clear Filters
-        </button>
-      </div>
+          <div className="lr-find-quick-pills" role="group" aria-label="Quick specialty filters">
+            {QUICK_PILLS.map((spec) => {
+              const active =
+                (spec === 'All Specializations' &&
+                  (!selectedSpecialization || selectedSpecialization === 'All Specializations')) ||
+                selectedSpecialization === spec;
+              return (
+                <button
+                  key={spec}
+                  type="button"
+                  className={`lr-quick-pill ${active ? 'is-active' : ''}`}
+                  onClick={() =>
+                    setSelectedSpecialization(spec === 'All Specializations' ? '' : spec)
+                  }
+                >
+                  {spec}
+                </button>
+              );
+            })}
+          </div>
+        </header>
 
-      <div className="results-area">
-        <div className="results-header">
-          <h2>{filteredLawyers.length} Lawyers Found</h2>
-          {selectedSpecialization && selectedSpecialization !== 'All Specializations' && (
-            <span className="filter-badge">{selectedSpecialization}</span>
-          )}
-        </div>
-        
-        {loading ? (
-          <LawyerCardSkeleton count={6} />
-        ) : (
-          <div className="results-grid">
-            {filteredLawyers.map(lawyer => (
-              <div key={lawyer._id} className="result-card">
-                <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-                  {lawyer.profilePic ? (
-                    <img src={lawyer.profilePic} alt={lawyer.name} style={{ width: '46px', height: '46px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #3b82f6', flexShrink: 0 }} />
-                  ) : (
-                    <div style={{ width: '46px', height: '46px', borderRadius: '50%', background: '#dbeafe', color: '#1e3a8a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '18px', flexShrink: 0 }}>
-                      {lawyer.name?.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div style={{ flex: 1 }}>
-                    <h3 style={{ margin: '0 0 4px 0' }}>{lawyer.name}</h3>
-                    <span className="badge">{lawyer.specialization}</span>
-                  </div>
-                </div>
-                
-                <div className="card-details">
-                  <div className="detail-item">
-                    <strong>Location:</strong> {lawyer.city}
-                  </div>
-                  <div className="detail-item">
-                    <strong>Experience:</strong> {lawyer.experience || 'Not specified'}
-                  </div>
-                  {lawyer.barCouncilRegNumber && (
-                    <div className="detail-item">
-                      <strong>Bar Council:</strong> {lawyer.barCouncilRegNumber}
-                    </div>
-                  )}
-                  {lawyer.phone && (
-                    <div className="detail-item">
-                      <strong>Contact:</strong> {lawyer.phone}
-                    </div>
-                  )}
-                </div>
+        <div className="lr-find-layout">
+          <aside className="lr-find-sidebar" aria-label="Search filters">
+            <div className="lr-sidebar-head">
+              <h2 className="lr-sidebar-title">
+                <SlidersHorizontal size={17} /> Filter Advocates
+              </h2>
+              {hasActiveFilters && (
+                <button type="button" onClick={clearAllFilters} className="lr-reset-link">
+                  Reset
+                </button>
+              )}
+            </div>
 
-                {lawyer.bio && (
-                  <p className="lawyer-bio">{lawyer.bio.substring(0, 120)}...</p>
-                )}
-                
-                <Link to={`/lawyer/${lawyer._id}`}>
-                  <button className="view-profile-btn">View Full Profile</button>
-                </Link>
+            <div className="lr-filter-group">
+              <label htmlFor="lr-filter-name">Lawyer Name or Keyword</label>
+              <div className="lr-input-with-icon">
+                <Search size={16} className="lr-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-filter-name"
+                  type="text"
+                  placeholder="Enter name or specialty..."
+                  value={searchName}
+                  onChange={(e) => setSearchName(e.target.value)}
+                  className="lr-find-input"
+                />
               </div>
-            ))}
-            
-            {filteredLawyers.length === 0 && (
-              <div className="no-results">
-                <h3>No lawyers found</h3>
-                <p>Try adjusting your search criteria</p>
+            </div>
+
+            <div className="lr-filter-group">
+              <label htmlFor="lr-filter-city">City</label>
+              <div className="lr-input-with-icon">
+                <MapPin size={16} className="lr-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-filter-city"
+                  type="text"
+                  placeholder="e.g. Pune, Mumbai"
+                  value={searchCity}
+                  onChange={(e) => setSearchCity(e.target.value)}
+                  className="lr-find-input"
+                />
+              </div>
+            </div>
+
+            <div className="lr-filter-group">
+              <label htmlFor="lr-filter-spec">Specialization</label>
+              <select
+                id="lr-filter-spec"
+                value={selectedSpecialization || 'All Specializations'}
+                onChange={(e) =>
+                  setSelectedSpecialization(
+                    e.target.value === 'All Specializations' ? '' : e.target.value
+                  )
+                }
+                className="lr-find-select"
+              >
+                {SPECIALIZATIONS.map((spec) => (
+                  <option key={spec} value={spec}>
+                    {spec}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="lr-filter-group">
+              <label htmlFor="lr-filter-sort">Sort Results</label>
+              <select
+                id="lr-filter-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="lr-find-select"
+              >
+                <option value="recommended">Recommended</option>
+                <option value="experience">Most Experienced</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="lr-clear-filters-btn"
+            >
+              Clear Filters
+            </button>
+          </aside>
+
+          <section className="lr-find-results" aria-label="Search results">
+            <div className="lr-results-topbar">
+              <h2 className="lr-results-count">
+                <span className="lr-count-pill">{filteredLawyers.length}</span>
+                <span>{filteredLawyers.length === 1 ? 'Lawyer Found' : 'Lawyers Found'}</span>
+              </h2>
+            </div>
+
+            {hasActiveFilters && (
+              <div className="lr-active-chips">
+                {searchName.trim() && (
+                  <span className="lr-active-chip">
+                    Query: {searchName}
+                    <button
+                      type="button"
+                      onClick={() => setSearchName('')}
+                      aria-label="Remove query filter"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
+                {searchCity.trim() && (
+                  <span className="lr-active-chip">
+                    City: {searchCity}
+                    <button
+                      type="button"
+                      onClick={() => setSearchCity('')}
+                      aria-label="Remove city filter"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
+                {selectedSpecialization && selectedSpecialization !== 'All Specializations' && (
+                  <span className="lr-active-chip">
+                    {selectedSpecialization}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSpecialization('')}
+                      aria-label="Remove specialization filter"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
               </div>
             )}
-          </div>
-        )}
+
+            {loading ? (
+              <LawyerCardSkeleton count={6} />
+            ) : fetchError ? (
+              <div className="lr-find-empty" role="alert">
+                <div className="lr-empty-icon-circle" style={{ background: '#fee2e2', color: '#b91c1c' }}>
+                  <Scale size={24} />
+                </div>
+                <h3>Could not load directory</h3>
+                <p>{fetchError}</p>
+                <div className="lr-empty-actions">
+                  <button type="button" onClick={fetchLawyers} className="lr-empty-btn-primary">
+                    <RotateCw size={15} /> Retry
+                  </button>
+                </div>
+              </div>
+            ) : filteredLawyers.length === 0 ? (
+              <div className="lr-find-empty">
+                <div className="lr-empty-icon-circle">
+                  <Scale size={24} />
+                </div>
+                <h3>
+                  {lawyers.length === 0
+                    ? 'No verified advocates listed yet'
+                    : 'No advocates match your filters'}
+                </h3>
+                <p>
+                  {lawyers.length === 0
+                    ? 'Approved advocates appear here after Admin verification. You can apply as a lawyer or check back shortly.'
+                    : 'Try clearing a filter, broadening your city, or switching to All Specializations.'}
+                </p>
+                <div className="lr-empty-actions">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="lr-empty-btn-primary"
+                    >
+                      Reset All Filters
+                    </button>
+                  )}
+                  <Link to="/lawyer-register" className="lr-empty-btn-secondary">
+                    Register as an Advocate
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="lr-results-grid">
+                {filteredLawyers.map((lawyer) => {
+                  const avatarSrc = lawyer.profilePic || lawyer.profileImage || '';
+                  const initial = (lawyer.name || 'L').trim().charAt(0).toUpperCase();
+                  const expLabel =
+                    lawyer.experience !== undefined &&
+                    lawyer.experience !== null &&
+                    String(lawyer.experience).trim()
+                      ? `${lawyer.experience}${
+                          String(lawyer.experience).toLowerCase().includes('year') ? '' : ' years'
+                        }`
+                      : 'Not specified';
+
+                  return (
+                    <article key={lawyer._id} className="lr-advocate-card">
+                      <div className="lr-advocate-head">
+                        <div className="lr-advocate-avatar">
+                          {avatarSrc ? <img src={avatarSrc} alt={lawyer.name} /> : initial}
+                        </div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <h3 className="lr-advocate-name">{lawyer.name}</h3>
+                          <div className="lr-advocate-badges">
+                            <span className="lr-spec-badge">
+                              {lawyer.specialization || 'General Practice'}
+                            </span>
+                            <span className="lr-bar-verified-badge">
+                              <ShieldCheck size={12} /> Verified
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="lr-advocate-details">
+                        {lawyer.city && (
+                          <div className="lr-advocate-detail-row">
+                            <MapPin size={14} aria-hidden="true" />
+                            <span>
+                              <strong>Location:</strong> {lawyer.city}
+                            </span>
+                          </div>
+                        )}
+                        <div className="lr-advocate-detail-row">
+                          <Briefcase size={14} aria-hidden="true" />
+                          <span>
+                            <strong>Experience:</strong> {expLabel}
+                          </span>
+                        </div>
+                        {lawyer.barCouncilRegNumber && (
+                          <div className="lr-advocate-detail-row">
+                            <Award size={14} aria-hidden="true" />
+                            <span>
+                              <strong>Bar Council:</strong> {lawyer.barCouncilRegNumber}
+                            </span>
+                          </div>
+                        )}
+                        {lawyer.phone && (
+                          <div className="lr-advocate-detail-row">
+                            <Phone size={14} aria-hidden="true" />
+                            <span>
+                              <strong>Contact:</strong> {lawyer.phone}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <p className="lr-advocate-bio">
+                        {lawyer.bio
+                          ? lawyer.bio
+                          : 'Available for confidential consultation, case document review, and live WebRTC sessions.'}
+                      </p>
+
+                      <Link to={`/lawyer/${lawyer._id}`} className="lr-advocate-cta">
+                        View Full Profile <ArrowRight size={15} />
+                      </Link>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
+    </main>
   );
 };
 

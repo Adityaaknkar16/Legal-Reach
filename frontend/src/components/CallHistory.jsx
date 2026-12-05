@@ -15,6 +15,7 @@ import {
   Activity
 } from 'lucide-react';
 import { CallHistorySkeleton } from './Skeleton';
+import { API_URL } from '../config/env';
 import './CallHistory.css';
 
 const CallHistory = ({ currentUserId }) => {
@@ -43,8 +44,8 @@ const CallHistory = ({ currentUserId }) => {
       const config = { headers: { Authorization: `Bearer ${token}` } };
 
       const [historyRes, statsRes] = await Promise.all([
-        axios.get('http://localhost:3000/api/calls/history', config),
-        axios.get('http://localhost:3000/api/calls/stats', config).catch(() => ({ data: {} }))
+        axios.get(`${API_URL}/api/calls/history`, config),
+        axios.get(`${API_URL}/api/calls/stats`, config).catch(() => ({ data: {} }))
       ]);
 
       setCalls(Array.isArray(historyRes.data) ? historyRes.data : []);

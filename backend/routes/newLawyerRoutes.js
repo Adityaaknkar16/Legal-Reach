@@ -14,6 +14,23 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const ALLOWED_CLOUDINARY_HOSTS = new Set(["res.cloudinary.com", "api.cloudinary.com"]);
+
+const isAllowedCloudinaryUrl = (rawUrl) => {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" && ALLOWED_CLOUDINARY_HOSTS.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+
+const getSafePublicId = (raw) => {
+  if (!raw || typeof raw !== "string") return "";
+  const cleaned = raw.replace(/\\/g, "/").replace(/\.\.+/g, "").replace(/^\/+/, "");
+  return /^[a-zA-Z0-9/_-]+$/.test(cleaned) ? cleaned : "";
+};
+
 const router = express.Router();
 
 // Email configuration
@@ -214,9 +231,10 @@ router.post(
             cloudErr.message,
           );
           const filename = path.basename(filePath);
+          const backendBase = (process.env.BACKEND_URL || "http://localhost:3000").replace(/\/+$/, "");
           return {
             documentType: docType,
-            documentUrl: `http://localhost:3000/uploads/${filename}`,
+            documentUrl: `${backendBase}/uploads/${filename}`,
             publicId: "",
             format: isPdf ? "pdf" : ext,
             pages: 1,
@@ -302,7 +320,7 @@ router.post(
 router.get("/pending", verifyAdmin, async (req, res) => {
   try {
     const pendingLawyers = await NewLawyer.find({ status: "pending" }).select(
-      "-password",
+      "-password -__v",
     );
     res.json(pendingLawyers);
   } catch (error) {
@@ -313,7 +331,7 @@ router.get("/pending", verifyAdmin, async (req, res) => {
 // Get all applications
 router.get("/all", verifyAdmin, async (req, res) => {
   try {
-    const allLawyers = await NewLawyer.find().select("-password");
+    const allLawyers = await NewLawyer.find().select("-password -__v");
     res.json(allLawyers);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
@@ -323,15 +341,17 @@ router.get("/all", verifyAdmin, async (req, res) => {
 // Stream document proxy to bypass iframe cross-origin and PDF plugin restrictions
 router.get("/document-proxy", async (req, res) => {
   try {
-    let { url, publicId, page } = req.query;
+    const { url, publicId: rawPublicId, page } = req.query;
+    let publicId = getSafePublicId(rawPublicId);
     if (!url && !publicId)
       return res.status(400).send("Document URL or publicId is required");
 
-    // 1. If local uploads file
+    // 1. If local uploads file (restrict strictly to backend/uploads directory)
     if (url && url.includes("/uploads/")) {
-      const filename = url.split("/uploads/")[1];
-      const filePath = path.join(__dirname, "../uploads", filename);
-      if (fs.existsSync(filePath)) {
+      const uploadsRoot = path.resolve(__dirname, "../uploads");
+      const filename = path.basename(url.split("/uploads/")[1].split("?")[0]);
+      const filePath = path.resolve(uploadsRoot, filename);
+      if (filePath.startsWith(uploadsRoot + path.sep) && fs.existsSync(filePath)) {
         const ext = path.extname(filename).toLowerCase();
         const contentType =
           ext === ".pdf"
@@ -345,48 +365,60 @@ router.get("/document-proxy", async (req, res) => {
         res.removeHeader("X-Frame-Options");
         return res.sendFile(filePath);
       }
+      return res.status(404).send("Document not found");
     }
 
-    // 2. Extract publicId from Cloudinary URL if not directly passed
-    if (!publicId && url && url.includes("cloudinary.com")) {
+    // 2. Validate Cloudinary source strictly before attaching Basic Auth secrets
+    if (url && !isAllowedCloudinaryUrl(url)) {
+      return res.status(400).send("Invalid document source");
+    }
+
+    if (!publicId && url && isAllowedCloudinaryUrl(url)) {
       const match = url.match(
         /\/upload\/(?:[^\/]+\/)?(?:v\d+\/)?(.+?)(?:\.[a-zA-Z0-9]+)?$/,
       );
       if (match) {
-        publicId = decodeURIComponent(match[1]);
+        publicId = getSafePublicId(decodeURIComponent(match[1]));
       }
     }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
     const apiKey = process.env.CLOUDINARY_API_KEY;
     const apiSecret = process.env.CLOUDINARY_API_SECRET;
+    const safePage = page ? Math.max(1, parseInt(page, 10) || 1) : null;
 
-    // Headers with Cloudinary Basic Auth to bypass raw delivery restrictions
+    let fetchUrl = url;
+    if ((safePage || !fetchUrl) && publicId && cloudName) {
+      fetchUrl = safePage
+        ? `https://res.cloudinary.com/${cloudName}/image/upload/pg_${safePage},f_jpg,q_auto/${publicId}.jpg`
+        : `https://res.cloudinary.com/${cloudName}/image/upload/${publicId}.pdf`;
+    }
+
+    if (!fetchUrl || !isAllowedCloudinaryUrl(fetchUrl)) {
+      return res.status(400).send("Invalid Cloudinary document target");
+    }
+
+    // Attach Cloudinary Basic Auth ONLY for verified Cloudinary URLs
     const authHeaders = {};
     if (apiKey && apiSecret) {
       authHeaders["Authorization"] =
         "Basic " + Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
     }
 
-    let fetchUrl = url;
-
-    // If specific page requested, format as Cloudinary page image
-    if (page && publicId) {
-      fetchUrl = `https://res.cloudinary.com/${cloudName}/image/upload/pg_${page},f_jpg,q_auto/${publicId}.jpg`;
-    }
-
     // 3. Attempt direct fetch
     let response = await fetch(fetchUrl, { headers: authHeaders });
 
     // 4. If direct PDF fetch was rejected (e.g. Cloudinary PDF delivery restriction 401/404)
-    if (!response.ok && publicId) {
+    if (!response.ok && publicId && cloudName) {
       console.warn(
         `Direct PDF fetch returned ${response.status}. Falling back to high-res JPG rendering.`,
       );
-      const jpgUrl = `https://res.cloudinary.com/${cloudName}/image/upload/pg_${page || 1},f_jpg,q_auto/${publicId}.jpg`;
-      const retryRes = await fetch(jpgUrl, { headers: authHeaders });
-      if (retryRes.ok) {
-        response = retryRes;
+      const jpgUrl = `https://res.cloudinary.com/${cloudName}/image/upload/pg_${safePage || 1},f_jpg,q_auto/${publicId}.jpg`;
+      if (isAllowedCloudinaryUrl(jpgUrl)) {
+        const retryRes = await fetch(jpgUrl, { headers: authHeaders });
+        if (retryRes.ok) {
+          response = retryRes;
+        }
       }
     }
 
@@ -402,15 +434,15 @@ router.get("/document-proxy", async (req, res) => {
             expires_at: Math.floor(Date.now() / 1000) + 7200,
           },
         );
-        const signedRes = await fetch(signedUrl);
-        if (signedRes.ok) response = signedRes;
+        if (isAllowedCloudinaryUrl(signedUrl)) {
+          const signedRes = await fetch(signedUrl);
+          if (signedRes.ok) response = signedRes;
+        }
       } catch (e) {}
     }
 
     if (!response.ok) {
-      console.error(
-        `Document fetch failed with status ${response.status} for ${fetchUrl}`,
-      );
+      console.error(`Document fetch failed with status ${response.status}`);
       return res
         .status(response.status)
         .send(`Failed to fetch document (${response.status})`);
@@ -426,8 +458,8 @@ router.get("/document-proxy", async (req, res) => {
     const arrayBuffer = await response.arrayBuffer();
     res.send(Buffer.from(arrayBuffer));
   } catch (err) {
-    console.error("Document proxy error:", err);
-    res.status(500).send("Error streaming document: " + err.message);
+    console.error("Document proxy error:", err.message);
+    res.status(500).send("Error streaming document");
   }
 });
 
@@ -471,10 +503,15 @@ router.put("/approve/:id", verifyAdmin, async (req, res) => {
       isVerified: user.isVerified,
     });
 
+    const clientBase = (process.env.CLIENT_URL || "http://localhost:5173")
+      .split(",")[0]
+      .trim()
+      .replace(/\/+$/, "");
+
     await sendEmail(
       newLawyer.email,
       "Application Approved - LegalReach",
-      `Dear ${newLawyer.name},\n\nCongratulations! Your lawyer application has been approved.\n\nYou can now login to LegalReach:\nEmail: ${newLawyer.email}\n\nLogin here: http://localhost:5173/login\n\nWelcome aboard!\n\nBest regards,\nLegalReach Team`,
+      `Dear ${newLawyer.name},\n\nCongratulations! Your lawyer application has been approved.\n\nYou can now login to LegalReach:\nEmail: ${newLawyer.email}\n\nLogin here: ${clientBase}/login\n\nWelcome aboard!\n\nBest regards,\nLegalReach Team`,
     );
 
     newLawyer.status = "approved";
@@ -489,8 +526,8 @@ router.put("/approve/:id", verifyAdmin, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Approval error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Approval error:", error.message);
+    res.status(500).json({ message: "Server Error" });
   }
 });
 

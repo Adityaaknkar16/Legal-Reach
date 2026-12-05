@@ -1,7 +1,19 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, User, Scale, AlertCircle, CheckCircle2 } from 'lucide-react';
-import './Login.css';
+import {
+  Eye,
+  EyeOff,
+  User,
+  Scale,
+  AlertCircle,
+  CheckCircle2,
+  Mail,
+  Lock,
+  ShieldCheck,
+  ArrowRight
+} from 'lucide-react';
+import { API_URL } from '../config/env';
+import '../styles/AuthTheme.css';
 
 const Signup = () => {
   const navigate = useNavigate();
@@ -37,188 +49,180 @@ const Signup = () => {
     const cleanEmail = formData.email.trim().toLowerCase();
 
     try {
-      const res = await fetch('http://localhost:3000/api/auth/register', {
+      const res = await fetch(`${API_URL}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          name: formData.name.trim(), 
-          email: cleanEmail, 
-          password: formData.password, 
-          role: 'client' 
-        }),
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          email: cleanEmail,
+          password: formData.password,
+          role: 'client'
+        })
       });
       const data = await res.json();
-      
+
       if (res.ok) {
-        setSuccess("OTP sent to your email. Redirecting to verification...");
+        setSuccess('OTP sent to your email. Redirecting to verification...');
         setTimeout(() => {
           navigate('/verify-otp', { state: { email: cleanEmail } });
         }, 1500);
       } else {
-        setError(data.message || "Signup failed. Please try again.");
+        setError(data.message || 'Signup failed. Please try again.');
       }
     } catch (err) {
       console.error(err);
-      setError("Unable to connect to server. Please try again later.");
+      setError('Unable to connect to server. Please try again later.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-box">
-        <h2>Create Account</h2>
-        
-        <div style={{ 
-          display: 'flex', 
-          gap: '10px', 
-          marginBottom: '20px',
-          padding: '5px',
-          backgroundColor: '#f1f5f9',
-          borderRadius: '10px'
-        }}>
-          <button
-            type="button"
-            onClick={() => handleRoleClick('client')}
-            style={{
-              flex: 1,
-              padding: '10px',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: '600',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              backgroundColor: selectedRole === 'client' ? '#1e3a8a' : 'transparent',
-              color: selectedRole === 'client' ? 'white' : '#64748b',
-              transition: 'all 0.3s'
-            }}
-          >
-            <User size={16} /> Client
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRoleClick('lawyer')}
-            style={{
-              flex: 1,
-              padding: '10px',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: '600',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              backgroundColor: 'transparent',
-              color: '#64748b',
-              transition: 'all 0.3s'
-            }}
-          >
-            <Scale size={16} /> Lawyer
-          </button>
-        </div>
+    <main className="lr-auth-page">
+      <div className="lr-auth-split-card">
+        <aside className="lr-auth-aside">
+          <div>
+            <span className="lr-auth-brand-pill">Create Account</span>
+            <h2>Start confidential consultations in minutes.</h2>
+            <p>
+              Register as a Client to connect with verified advocates, or choose Lawyer to complete
+              Bar Council onboarding.
+            </p>
 
-        {error && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#b91c1c',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            fontSize: '13px',
-            marginBottom: '18px',
-            textAlign: 'left'
-          }}>
-            <AlertCircle size={16} style={{ flexShrink: 0 }} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {success && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            color: '#15803d',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            fontSize: '13px',
-            marginBottom: '18px',
-            textAlign: 'left'
-          }}>
-            <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
-            <span>{success}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '15px' }}>
-            <label style={{ display: 'block', marginBottom: '5px' }}>Name</label>
-            <input 
-              name="name" 
-              placeholder="Full Name" 
-              onChange={handleChange} 
-              required 
-              className="form-control"
-              style={{ width: '100%', padding: '10px', borderRadius: '5px', border: '1px solid #ccc' }}
-            />
-          </div>
-
-          <div style={{ marginBottom: '15px' }}>
-            <label style={{ display: 'block', marginBottom: '5px' }}>Email</label>
-            <input 
-              name="email" 
-              type="email" 
-              placeholder="Email Address" 
-              onChange={handleChange} 
-              required 
-              className="form-control"
-              style={{ width: '100%', padding: '10px', borderRadius: '5px', border: '1px solid #ccc' }}
-            />
-          </div>
-
-          <div style={{ marginBottom: '15px' }}>
-            <label style={{ display: 'block', marginBottom: '5px' }}>Password</label>
-            <div className="password-input-wrapper">
-              <input 
-                name="password" 
-                type={showPassword ? "text" : "password"} 
-                placeholder="Password" 
-                onChange={handleChange} 
-                required 
-                className="form-control"
-                style={{ width: '100%', padding: '10px', paddingRight: '42px', borderRadius: '5px', border: '1px solid #ccc' }}
-              />
-              <button
-                type="button"
-                className="password-toggle-btn"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-              </button>
+            <div className="lr-auth-features">
+              <div className="lr-auth-feat-item">
+                <span className="lr-auth-feat-icon">
+                  <ShieldCheck size={15} />
+                </span>
+                <span>OTP-verified account security</span>
+              </div>
+              <div className="lr-auth-feat-item">
+                <span className="lr-auth-feat-icon">
+                  <Lock size={15} />
+                </span>
+                <span>End-to-end encrypted consultations</span>
+              </div>
             </div>
           </div>
 
-          <button type="submit" className="auth-btn" disabled={loading} style={{ marginTop: '10px', width: '100%', opacity: loading ? 0.7 : 1 }}>
-            {loading ? 'Creating Account...' : 'Sign Up as Client'}
-          </button>
-        </form>
-        
-        <p style={{ marginTop: '15px', textAlign: 'center' }}>
-          Already have an account? <Link to="/login">Login</Link>
-        </p>
+          <div className="lr-auth-aside-foot">
+            Practicing advocates are reviewed against Bar Council credentials before activation.
+          </div>
+        </aside>
+
+        <section className="lr-auth-main" aria-label="Sign up form">
+          <h1 className="lr-auth-heading">Create Account</h1>
+          <p className="lr-auth-sub">Select your account type to get started.</p>
+
+          <div className="lr-auth-role-tabs" role="tablist" aria-label="Account role">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedRole === 'client'}
+              className={`lr-auth-role-btn ${selectedRole === 'client' ? 'is-active' : ''}`}
+              onClick={() => handleRoleClick('client')}
+            >
+              <User size={15} /> Client
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedRole === 'lawyer'}
+              className="lr-auth-role-btn"
+              onClick={() => handleRoleClick('lawyer')}
+            >
+              <Scale size={15} /> Lawyer
+            </button>
+          </div>
+
+          {error && (
+            <div className="lr-auth-alert is-error" role="alert">
+              <AlertCircle size={16} style={{ flexShrink: 0 }} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {success && (
+            <div className="lr-auth-alert is-success" role="status">
+              <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+              <span>{success}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="lr-auth-form">
+            <div className="lr-auth-field">
+              <label htmlFor="lr-signup-name">Full Name</label>
+              <div className="lr-auth-input-wrap">
+                <User size={16} className="lr-auth-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-signup-name"
+                  name="name"
+                  placeholder="Enter your full name"
+                  value={formData.name}
+                  onChange={handleChange}
+                  required
+                  className="lr-auth-input has-icon"
+                />
+              </div>
+            </div>
+
+            <div className="lr-auth-field">
+              <label htmlFor="lr-signup-email">Email Address</label>
+              <div className="lr-auth-input-wrap">
+                <Mail size={16} className="lr-auth-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-signup-email"
+                  name="email"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  className="lr-auth-input has-icon"
+                />
+              </div>
+            </div>
+
+            <div className="lr-auth-field">
+              <label htmlFor="lr-signup-password">Password</label>
+              <div className="lr-auth-input-wrap">
+                <Lock size={16} className="lr-auth-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-signup-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Minimum 6 characters"
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                  className="lr-auth-input has-icon has-toggle"
+                />
+                <button
+                  type="button"
+                  className="lr-auth-eye-btn"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" disabled={loading} className="lr-auth-submit">
+              <span>{loading ? 'Creating Account...' : 'Sign Up as Client'}</span>
+              {!loading && <ArrowRight size={16} />}
+            </button>
+          </form>
+
+          <p className="lr-auth-footer-note">
+            Already have an account?{' '}
+            <Link to="/login" className="lr-auth-link">
+              Sign in
+            </Link>
+          </p>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
 

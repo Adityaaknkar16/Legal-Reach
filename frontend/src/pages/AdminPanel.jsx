@@ -1,46 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ExternalLink, 
-  FileText, 
-  Image as ImageIcon, 
-  AlertCircle, 
-  CheckCircle2, 
-  Trash2, 
-  Eye, 
-  Check, 
-  X, 
-  ShieldCheck 
+import {
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
+  AlertCircle,
+  CheckCircle2,
+  Trash2,
+  Eye,
+  X,
+  ShieldCheck,
+  Search,
+  RotateCw,
+  UserCheck,
+  Briefcase,
+  Scale,
+  BadgeCheck
 } from 'lucide-react';
 import { AdminApplicationsSkeleton } from '../components/Skeleton';
+import { API_URL } from '../config/env';
 import './AdminPanel.css';
+
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    return null;
+  }
+};
 
 const AdminPanel = () => {
   const [pendingLawyers, setPendingLawyers] = useState([]);
   const [allLawyers, setAllLawyers] = useState([]);
   const [activeTab, setActiveTab] = useState('pending');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedLawyer, setSelectedLawyer] = useState(null);
+  const [confirmAction, setConfirmAction] = useState(null); // { type: 'approve'|'reject'|'delete', lawyer }
+  const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
-  const [previewModal, setPreviewModal] = useState(null); // { url, publicId, type, title }
-  const [pdfViewMode, setPdfViewMode] = useState('continuous'); // 'continuous' | 'pages' | 'proxy' | 'gdocs'
+  const [previewModal, setPreviewModal] = useState(null);
+  const [pdfViewMode, setPdfViewMode] = useState('continuous');
   const [pdfPage, setPdfPage] = useState(1);
   const [maxPageReached, setMaxPageReached] = useState(false);
-  const [detectedPageCount, setDetectedPageCount] = useState(1);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const user = JSON.parse(localStorage.getItem('user'));
-    if (!user || user.role !== 'admin') {
-      alert('Access denied. Admin only.');
-      navigate('/login');
-      return;
-    }
-    fetchLawyers();
-  }, []);
-
-  const fetchLawyers = async () => {
+  const fetchLawyers = useCallback(async () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
@@ -49,109 +55,98 @@ const AdminPanel = () => {
         return;
       }
       const config = { headers: { Authorization: `Bearer ${token}` } };
-
-      const pendingRes = await axios.get('http://localhost:3000/api/new-lawyer/pending', config);
-      setPendingLawyers(pendingRes.data);
-
-      const allRes = await axios.get('http://localhost:3000/api/new-lawyer/all', config);
-      setAllLawyers(allRes.data);
+      const [pendingRes, allRes] = await Promise.all([
+        axios.get(`${API_URL}/api/new-lawyer/pending`, config),
+        axios.get(`${API_URL}/api/new-lawyer/all`, config)
+      ]);
+      setPendingLawyers(Array.isArray(pendingRes.data) ? pendingRes.data : []);
+      setAllLawyers(Array.isArray(allRes.data) ? allRes.data : []);
     } catch (error) {
       console.error('Error fetching lawyers:', error);
       if (error.response?.status === 401 || error.response?.status === 403) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-        alert('Your admin session has expired. Please log in again.');
         navigate('/login');
         return;
       }
-      setStatusMessage({ type: 'error', text: 'Failed to fetch lawyer applications. Please check connection.' });
+      setStatusMessage({
+        type: 'error',
+        text: 'Failed to fetch lawyer applications. Please check server connection.'
+      });
     } finally {
       setLoading(false);
     }
-  };
+  }, [navigate]);
 
-  const handleApprove = async (lawyerId) => {
-    if (!window.confirm('Are you sure you want to approve this lawyer? They will be added to the main system.')) {
+  useEffect(() => {
+    const user = getStoredUser();
+    if (!user || user.role !== 'admin') {
+      navigate('/login');
       return;
     }
+    fetchLawyers();
+  }, [fetchLawyers, navigate]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (confirmAction) {
+        setConfirmAction(null);
+      } else if (previewModal) {
+        setPreviewModal(null);
+      } else if (selectedLawyer) {
+        setSelectedLawyer(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmAction, previewModal, selectedLawyer]);
+
+  const executeConfirmedAction = async () => {
+    if (!confirmAction?.lawyer?._id || submitting) return;
+    const { type, lawyer } = confirmAction;
+    const token = localStorage.getItem('token');
+    const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      const token = localStorage.getItem('token');
-      await axios.put(
-        `http://localhost:3000/api/new-lawyer/approve/${lawyerId}`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setStatusMessage({ type: 'success', text: 'Lawyer approved and added to system!' });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-      fetchLawyers();
+      setSubmitting(true);
+      if (type === 'approve') {
+        await axios.put(`${API_URL}/api/new-lawyer/approve/${lawyer._id}`, {}, { headers });
+        setStatusMessage({ type: 'success', text: `${lawyer.name} approved and added to directory!` });
+      } else if (type === 'reject') {
+        await axios.put(`${API_URL}/api/new-lawyer/reject/${lawyer._id}`, {}, { headers });
+        setStatusMessage({ type: 'success', text: `Application for ${lawyer.name} rejected.` });
+      } else if (type === 'delete') {
+        await axios.delete(`${API_URL}/api/new-lawyer/${lawyer._id}`, { headers });
+        setStatusMessage({ type: 'success', text: `Application for ${lawyer.name} deleted.` });
+      }
+      setConfirmAction(null);
       setSelectedLawyer(null);
+      await fetchLawyers();
     } catch (error) {
-      console.error('Error approving lawyer:', error);
-      setStatusMessage({ type: 'error', text: 'Failed to approve lawyer application.' });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
+      console.error(`Error during ${type}:`, error);
+      setStatusMessage({
+        type: 'error',
+        text: error.response?.data?.message || `Failed to ${type} application.`
+      });
+      setConfirmAction(null);
+    } finally {
+      setSubmitting(false);
+      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4500);
     }
   };
 
-  const handleReject = async (lawyerId) => {
-    if (!window.confirm('Are you sure you want to reject this application?')) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem('token');
-      await axios.put(
-        `http://localhost:3000/api/new-lawyer/reject/${lawyerId}`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setStatusMessage({ type: 'success', text: 'Lawyer application rejected.' });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-      fetchLawyers();
-      setSelectedLawyer(null);
-    } catch (error) {
-      console.error('Error rejecting lawyer:', error);
-      setStatusMessage({ type: 'error', text: 'Failed to reject lawyer application.' });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-    }
-  };
-
-  const handleDelete = async (lawyerId) => {
-    if (!window.confirm('Are you sure you want to permanently delete this application?')) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem('token');
-      await axios.delete(
-        `http://localhost:3000/api/new-lawyer/${lawyerId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setStatusMessage({ type: 'success', text: 'Application deleted successfully.' });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-      fetchLawyers();
-      setSelectedLawyer(null);
-    } catch (error) {
-      console.error('Error deleting lawyer:', error);
-      setStatusMessage({ type: 'error', text: 'Failed to delete application.' });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-    }
-  };
-
-  // Handles in-app preview for Cloudinary URLs, local URLs, and legacy Base64
   const handleViewDocument = (documentUrl, docType = 'Document', publicId = '') => {
     if (!documentUrl) return;
-
     setPdfPage(1);
     setMaxPageReached(false);
 
     if (documentUrl.startsWith('data:')) {
-      // Legacy Base64
       try {
         const base64Data = documentUrl.split(',')[1];
         const byteCharacters = atob(base64Data);
         const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
+        for (let i = 0; i < byteCharacters.length; i += 1) {
           byteNumbers[i] = byteCharacters.charCodeAt(i);
         }
         const byteArray = new Uint8Array(byteNumbers);
@@ -165,14 +160,15 @@ const AdminPanel = () => {
           type: mimeType.includes('pdf') ? 'pdf' : 'image',
           title: `${docType.toUpperCase()} Verification Document`
         });
-      } catch (e) {
-        console.error('Base64 parse error:', e);
+      } catch {
         window.open(documentUrl, '_blank');
       }
     } else {
-      const isPDF = documentUrl.toLowerCase().includes('.pdf') || 
+      const isPDF =
+        documentUrl.toLowerCase().includes('.pdf') ||
         documentUrl.toLowerCase().includes('application/pdf') ||
-        docType.toLowerCase() === 'sanad' || docType.toLowerCase() === 'cop' ||
+        docType.toLowerCase() === 'sanad' ||
+        docType.toLowerCase() === 'cop' ||
         (publicId && !documentUrl.match(/\.(jpe?g|png|webp|gif)($|\?)/i));
       setPdfViewMode(isPDF ? 'continuous' : 'image');
       setPreviewModal({
@@ -184,214 +180,392 @@ const AdminPanel = () => {
     }
   };
 
+  const approvedCount = useMemo(
+    () => allLawyers.filter((l) => l.status === 'approved').length,
+    [allLawyers]
+  );
+
+  const visibleApplications = useMemo(() => {
+    const source = activeTab === 'pending' ? pendingLawyers : allLawyers;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter((item) =>
+      [item.name, item.email, item.city, item.specialization, item.barCouncilRegNumber]
+        .filter(Boolean)
+        .some((val) => String(val).toLowerCase().includes(q))
+    );
+  }, [activeTab, pendingLawyers, allLawyers, searchQuery]);
+
   return (
-    <div className="admin-panel">
-      <div className="admin-header">
-        <h1>Admin Panel - Lawyer Applications</h1>
-        <button className="logout-btn" onClick={() => {
-          localStorage.clear();
-          navigate('/login');
-        }}>Logout</button>
-      </div>
+    <main className="lr-admin-page">
+      <div className="lr-admin-shell">
+        <header className="lr-admin-hero">
+          <div>
+            <span className="lr-admin-eyebrow">
+              <ShieldCheck size={13} /> Bar Council Verification Console
+            </span>
+            <h1>Lawyer Applications &amp; KYC</h1>
+            <p>
+              Inspect applicant credentials, review Sanad / COP / Identity documents, and approve
+              verified advocates into LegalReach.
+            </p>
+          </div>
 
-      {statusMessage.text && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '12px 18px',
-          borderRadius: '8px',
-          marginBottom: '20px',
-          fontSize: '14px',
-          fontWeight: '500',
-          backgroundColor: statusMessage.type === 'success' ? '#f0fdf4' : '#fef2f2',
-          border: statusMessage.type === 'success' ? '1px solid #bbf7d0' : '1px solid #fecaca',
-          color: statusMessage.type === 'success' ? '#15803d' : '#b91c1c'
-        }}>
-          {statusMessage.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-          <span>{statusMessage.text}</span>
-        </div>
-      )}
-
-      <div className="admin-tabs">
-        <button 
-          className={activeTab === 'pending' ? 'active' : ''}
-          onClick={() => setActiveTab('pending')}
-        >
-          Pending Applications ({pendingLawyers.length})
-        </button>
-        <button 
-          className={activeTab === 'all' ? 'active' : ''}
-          onClick={() => setActiveTab('all')}
-        >
-          All Applications ({allLawyers.length})
-        </button>
-      </div>
-
-      <div className="lawyer-list">
-        {loading ? (
-          <AdminApplicationsSkeleton count={3} />
-        ) : (
-          <>
-            {activeTab === 'pending' && pendingLawyers.length === 0 && (
-              <p className="empty-state">No pending applications</p>
-            )}
-
-            {activeTab === 'pending' && pendingLawyers.map(lawyer => (
-              <div key={lawyer._id} className="lawyer-card">
-                <div className="lawyer-info">
-                  <h3>{lawyer.name}</h3>
-                  <p><strong>Email:</strong> {lawyer.email}</p>
-                  <p><strong>Bar Council Reg:</strong> {lawyer.barCouncilRegNumber}</p>
-                  <p><strong>State:</strong> {lawyer.stateBarCouncil}</p>
-                  <p><strong>Specialization:</strong> {lawyer.specialization}</p>
-                  <p><strong>City:</strong> {lawyer.city}</p>
-                  <p><strong>Phone:</strong> {lawyer.phone}</p>
-                  <p className="status-badge status-pending">Status: {lawyer.status}</p>
-                </div>
-                <div className="lawyer-actions">
-                  <button className="btn-view" onClick={() => setSelectedLawyer(lawyer)}>
-                    View Details
-                  </button>
-                  <button className="btn-approve" onClick={() => handleApprove(lawyer._id)}>
-                    Approve
-                  </button>
-                  <button className="btn-reject" onClick={() => handleReject(lawyer._id)}>
-                    Reject
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            {activeTab === 'all' && allLawyers.map(lawyer => (
-              <div key={lawyer._id} className="lawyer-card">
-                <div className="lawyer-info">
-                  <h3>{lawyer.name}</h3>
-                  <p><strong>Email:</strong> {lawyer.email}</p>
-                  <p><strong>Bar Council Reg:</strong> {lawyer.barCouncilRegNumber}</p>
-                  <p><strong>Specialization:</strong> {lawyer.specialization}</p>
-                  <p><strong>City:</strong> {lawyer.city}</p>
-                  <p className={`status-badge status-${lawyer.status}`}>
-                    Status: {lawyer.status}
-                  </p>
-                </div>
-                <div className="lawyer-actions">
-                  <button className="btn-view" onClick={() => setSelectedLawyer(lawyer)}>
-                    View Details
-                  </button>
-                  {lawyer.status === 'pending' && (
-                    <>
-                      <button className="btn-approve" onClick={() => handleApprove(lawyer._id)}>
-                        Approve
-                      </button>
-                      <button className="btn-reject" onClick={() => handleReject(lawyer._id)}>
-                        Reject
-                      </button>
-                    </>
-                  )}
-                  <button className="btn-delete" onClick={() => handleDelete(lawyer._id)}>
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </>
-        )}
-      </div>
-
-      {selectedLawyer && (
-        <div className="modal-overlay" onClick={() => setSelectedLawyer(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{selectedLawyer.name}</h2>
-              <button className="modal-close" onClick={() => setSelectedLawyer(null)}>×</button>
+          <div className="lr-admin-stats-group">
+            <div className="lr-admin-stat-tile">
+              <div className="lr-admin-stat-num is-lime">{pendingLawyers.length}</div>
+              <div className="lr-admin-stat-label">Pending Review</div>
             </div>
-            
-            <div className="modal-body">
-              <div className="info-section">
-                <h3>Personal Information</h3>
-                <p><strong>Email:</strong> {selectedLawyer.email}</p>
-                <p><strong>Phone:</strong> {selectedLawyer.phone}</p>
-                <p><strong>City:</strong> {selectedLawyer.city}</p>
+            <div className="lr-admin-stat-tile">
+              <div className="lr-admin-stat-num">{approvedCount}</div>
+              <div className="lr-admin-stat-label">Approved</div>
+            </div>
+            <div className="lr-admin-stat-tile">
+              <div className="lr-admin-stat-num">{allLawyers.length}</div>
+              <div className="lr-admin-stat-label">Total Records</div>
+            </div>
+            <button
+              type="button"
+              onClick={fetchLawyers}
+              className="lr-admin-refresh-btn"
+              title="Refresh applications"
+            >
+              <RotateCw size={15} /> Refresh
+            </button>
+          </div>
+        </header>
+
+        {statusMessage.text && (
+          <div
+            role="status"
+            className={`lr-admin-alert ${statusMessage.type === 'success' ? 'is-success' : 'is-error'}`}
+          >
+            {statusMessage.type === 'success' ? (
+              <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+            ) : (
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+            )}
+            <span>{statusMessage.text}</span>
+          </div>
+        )}
+
+        <div className="lr-admin-toolbar">
+          <div className="lr-admin-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'pending'}
+              className={`lr-admin-tab-btn ${activeTab === 'pending' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('pending')}
+            >
+              <span>Pending Applications</span>
+              <span className="lr-tab-count">{pendingLawyers.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'all'}
+              className={`lr-admin-tab-btn ${activeTab === 'all' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('all')}
+            >
+              <span>All Applications</span>
+              <span className="lr-tab-count">{allLawyers.length}</span>
+            </button>
+          </div>
+
+          <div className="lr-admin-search-wrap">
+            <Search size={16} className="lr-admin-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search name, city, Bar ID..."
+              aria-label="Search applications"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="lr-admin-search-input"
+            />
+          </div>
+        </div>
+
+        <section className="lr-app-list" aria-label="Lawyer application queue">
+          {loading ? (
+            <AdminApplicationsSkeleton count={3} />
+          ) : visibleApplications.length === 0 ? (
+            <div className="lr-admin-empty">
+              <div
+                style={{
+                  width: '54px',
+                  height: '54px',
+                  borderRadius: '50%',
+                  background: '#e8f1ec',
+                  color: '#166534',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <Scale size={24} />
+              </div>
+              <h3 style={{ margin: 0, color: '#0b0f0e', fontSize: '18px' }}>
+                {searchQuery.trim()
+                  ? 'No applications match your search'
+                  : activeTab === 'pending'
+                    ? 'All caught up — no pending applications'
+                    : 'No lawyer applications recorded yet'}
+              </h3>
+              <p style={{ margin: 0, fontSize: '14px' }}>
+                {searchQuery.trim()
+                  ? 'Try clearing your search keyword.'
+                  : 'New advocate submissions will appear here automatically for KYC inspection.'}
+              </p>
+            </div>
+          ) : (
+            visibleApplications.map((lawyer) => {
+              const initial = (lawyer.name || 'A').trim().charAt(0).toUpperCase();
+              const statusClass =
+                lawyer.status === 'approved'
+                  ? 'is-approved'
+                  : lawyer.status === 'rejected'
+                    ? 'is-rejected'
+                    : 'is-pending';
+              const docCount = lawyer.verificationDocuments?.length || 0;
+
+              return (
+                <article key={lawyer._id} className="lr-app-card">
+                  <div className="lr-app-main">
+                    <div className="lr-app-head">
+                      <div className="lr-app-avatar">{initial}</div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h3 className="lr-app-name">{lawyer.name}</h3>
+                        <div className="lr-app-pills">
+                          <span className="lr-spec-pill">
+                            {lawyer.specialization || 'General Practice'}
+                          </span>
+                          <span className={`lr-status-pill ${statusClass}`}>
+                            {lawyer.status || 'pending'}
+                          </span>
+                          <span className="lr-spec-pill" style={{ background: '#f4f8f5' }}>
+                            {docCount} {docCount === 1 ? 'Document' : 'Documents'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="lr-app-meta-grid">
+                      <div className="lr-app-meta-tile">
+                        <span>Email</span>
+                        <strong>{lawyer.email}</strong>
+                      </div>
+                      <div className="lr-app-meta-tile">
+                        <span>Bar Council Reg</span>
+                        <strong>{lawyer.barCouncilRegNumber || 'Not provided'}</strong>
+                      </div>
+                      <div className="lr-app-meta-tile">
+                        <span>State Bar Council</span>
+                        <strong>{lawyer.stateBarCouncil || 'Not provided'}</strong>
+                      </div>
+                      <div className="lr-app-meta-tile">
+                        <span>City &amp; Phone</span>
+                        <strong>
+                          {lawyer.city || '—'} · {lawyer.phone || '—'}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="lr-app-actions">
+                    <button
+                      type="button"
+                      className="lr-act-btn is-view"
+                      onClick={() => setSelectedLawyer(lawyer)}
+                    >
+                      <Eye size={15} /> View Details
+                    </button>
+
+                    {lawyer.status === 'pending' && (
+                      <>
+                        <button
+                          type="button"
+                          className="lr-act-btn is-approve"
+                          onClick={() => setConfirmAction({ type: 'approve', lawyer })}
+                        >
+                          <CheckCircle2 size={15} /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="lr-act-btn is-reject"
+                          onClick={() => setConfirmAction({ type: 'reject', lawyer })}
+                        >
+                          <X size={15} /> Reject
+                        </button>
+                      </>
+                    )}
+
+                    {activeTab === 'all' && (
+                      <button
+                        type="button"
+                        className="lr-act-btn is-delete"
+                        onClick={() => setConfirmAction({ type: 'delete', lawyer })}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </section>
+      </div>
+
+      {/* Application Details & KYC Verification Modal */}
+      {selectedLawyer && (
+        <div
+          className="lr-admin-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Applicant details and KYC documents"
+          onClick={() => setSelectedLawyer(null)}
+        >
+          <div className="lr-admin-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="lr-admin-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div className="lr-app-avatar">
+                  {(selectedLawyer.name || 'A').trim().charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <h2 style={{ margin: '0 0 3px', fontSize: '20px', fontWeight: 600 }}>
+                    {selectedLawyer.name}
+                  </h2>
+                  <div style={{ fontSize: '13px', color: '#a3afa8' }}>
+                    {selectedLawyer.email} · {selectedLawyer.specialization || 'Legal Practice'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="lr-modal-close-circle"
+                onClick={() => setSelectedLawyer(null)}
+                aria-label="Close application modal"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="lr-admin-modal-body">
+              <div className="lr-modal-section-card">
+                <h3 className="lr-modal-section-title">
+                  <Briefcase size={17} color="#166534" /> Personal &amp; Bar Credentials
+                </h3>
+                <div className="lr-kyc-grid">
+                  <div className="lr-kyc-tile">
+                    <span>Email</span>
+                    <strong>{selectedLawyer.email}</strong>
+                  </div>
+                  <div className="lr-kyc-tile">
+                    <span>Phone</span>
+                    <strong>{selectedLawyer.phone || 'Not provided'}</strong>
+                  </div>
+                  <div className="lr-kyc-tile">
+                    <span>City</span>
+                    <strong>{selectedLawyer.city || 'Not provided'}</strong>
+                  </div>
+                  <div className="lr-kyc-tile">
+                    <span>Bar Council Reg #</span>
+                    <strong>{selectedLawyer.barCouncilRegNumber || 'Not provided'}</strong>
+                  </div>
+                  <div className="lr-kyc-tile">
+                    <span>State Bar Council</span>
+                    <strong>{selectedLawyer.stateBarCouncil || 'Not provided'}</strong>
+                  </div>
+                  <div className="lr-kyc-tile">
+                    <span>Enrollment &amp; Experience</span>
+                    <strong>
+                      {selectedLawyer.yearOfEnrollment || '—'} ·{' '}
+                      {selectedLawyer.experience ? `${selectedLawyer.experience} yrs` : '—'}
+                    </strong>
+                  </div>
+                </div>
+                {selectedLawyer.officeAddress && (
+                  <div className="lr-kyc-tile" style={{ marginTop: '12px' }}>
+                    <span>Office Address</span>
+                    <strong>{selectedLawyer.officeAddress}</strong>
+                  </div>
+                )}
               </div>
 
-              <div className="info-section">
-                <h3>Professional Details</h3>
-                <p><strong>Bar Council Registration Number:</strong> {selectedLawyer.barCouncilRegNumber}</p>
-                <p><strong>State Bar Council:</strong> {selectedLawyer.stateBarCouncil}</p>
-                <p><strong>Year of Enrollment:</strong> {selectedLawyer.yearOfEnrollment}</p>
-                <p><strong>Specialization:</strong> {selectedLawyer.specialization}</p>
-                <p><strong>Experience:</strong> {selectedLawyer.experience} years</p>
-                <p><strong>Office Address:</strong> {selectedLawyer.officeAddress}</p>
+              <div className="lr-modal-section-card">
+                <h3 className="lr-modal-section-title">
+                  <BadgeCheck size={17} color="#166534" /> Identity Verification (KYC) &amp; Bio
+                </h3>
+                <div className="lr-kyc-grid">
+                  <div className="lr-kyc-tile">
+                    <span>Aadhaar Number</span>
+                    <strong>{selectedLawyer.aadhaarNumber || 'Not provided'}</strong>
+                  </div>
+                  <div className="lr-kyc-tile">
+                    <span>PAN Number</span>
+                    <strong>{selectedLawyer.panNumber || 'Not provided'}</strong>
+                  </div>
+                </div>
+                <div className="lr-kyc-tile" style={{ marginTop: '12px' }}>
+                  <span>Applicant Bio</span>
+                  <strong style={{ fontWeight: 500, lineHeight: 1.55 }}>
+                    {selectedLawyer.bio || 'No bio provided'}
+                  </strong>
+                </div>
               </div>
 
-              <div className="info-section">
-                <h3>Identity Verification (KYC)</h3>
-                {selectedLawyer.aadhaarNumber && <p><strong>Aadhaar Number:</strong> {selectedLawyer.aadhaarNumber}</p>}
-                {selectedLawyer.panNumber && <p><strong>PAN Number:</strong> {selectedLawyer.panNumber}</p>}
-                {!selectedLawyer.aadhaarNumber && !selectedLawyer.panNumber && <p>No KYC details provided</p>}
-              </div>
+              <div className="lr-modal-section-card">
+                <h3 className="lr-modal-section-title">
+                  <ShieldCheck size={17} color="#166534" /> Verification Documents
+                </h3>
 
-              <div className="info-section">
-                <h3>Bio</h3>
-                <p>{selectedLawyer.bio || 'No bio provided'}</p>
-              </div>
-
-              <div className="info-section">
-                <h3>Verification Documents</h3>
                 {selectedLawyer.verificationDocuments?.length > 0 ? (
-                  <div className="documents-grid">
+                  <div className="lr-docs-grid">
                     {selectedLawyer.verificationDocuments.map((doc, index) => {
                       const url = doc.documentUrl || '';
-                      const isPDF = (doc.format === 'pdf') || 
-                        url.toLowerCase().includes('.pdf') || 
+                      const isPDF =
+                        doc.format === 'pdf' ||
+                        url.toLowerCase().includes('.pdf') ||
                         url.toLowerCase().includes('application/pdf') ||
-                        doc.documentType === 'sanad' || doc.documentType === 'cop' ||
-                        (doc.publicId && !url.match(/\.(jpe?g|png|webp|gif)($|\?)/i) && !url.startsWith('data:image/'));
+                        doc.documentType === 'sanad' ||
+                        doc.documentType === 'cop' ||
+                        (doc.publicId &&
+                          !url.match(/\.(jpe?g|png|webp|gif)($|\?)/i) &&
+                          !url.startsWith('data:image/'));
 
-                      // For Cloudinary PDFs, page 1 can be loaded as a clean JPG thumbnail
-                      const pdfThumbnail = isPDF && url.includes('cloudinary.com') 
-                        ? (url.includes('/image/upload/') 
+                      const pdfThumbnail =
+                        isPDF && url.includes('cloudinary.com')
+                          ? url.includes('/image/upload/')
                             ? url.replace('/image/upload/', '/image/upload/pg_1,f_jpg,q_auto/')
-                            : url.replace(/\.[a-zA-Z0-9]+($|\?)/i, '.jpg$1'))
-                        : null;
-                      
+                            : url.replace(/\.[a-zA-Z0-9]+($|\?)/i, '.jpg$1')
+                          : null;
+
                       return (
-                        <div key={index} className="document-item">
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                            <span style={{ fontWeight: '700', fontSize: '13px', color: '#1e3a8a', textTransform: 'uppercase' }}>
-                              {doc.documentType}
-                            </span>
-                            <span style={{ 
-                              fontSize: '11px', 
-                              padding: '2px 8px', 
-                              borderRadius: '4px', 
-                              backgroundColor: isPDF ? '#fee2e2' : '#eff6ff', 
-                              color: isPDF ? '#dc2626' : '#2563eb', 
-                              fontWeight: '600' 
-                            }}>
+                        <div key={index} className="lr-doc-card">
+                          <div className="lr-doc-head">
+                            <span className="lr-doc-title">{doc.documentType}</span>
+                            <span className={`lr-doc-type-badge ${isPDF ? '' : 'is-image'}`}>
                               {isPDF ? 'PDF' : 'IMAGE'}
                             </span>
                           </div>
 
-                          <p style={{ margin: '4px 0 10px 0', fontSize: '12px', color: '#6b7280' }}>
+                          <div style={{ fontSize: '12px', color: '#55605a' }}>
                             Uploaded: {new Date(doc.uploadedAt || Date.now()).toLocaleDateString()}
-                          </p>
+                          </div>
 
-                          {/* Interactive preview box */}
-                          <div 
-                            className="doc-preview-box"
+                          <div
+                            className="lr-doc-preview-frame"
                             onClick={() => handleViewDocument(url, doc.documentType, doc.publicId)}
-                            title="Click to view full document"
-                            style={{ cursor: 'pointer', minHeight: '140px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0', padding: '8px', overflow: 'hidden' }}
+                            title="Click to inspect full document"
                           >
                             {isPDF ? (
                               pdfThumbnail ? (
-                                <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <img 
-                                    src={pdfThumbnail} 
+                                <>
+                                  <img
+                                    src={pdfThumbnail}
                                     alt={`${doc.documentType} preview`}
-                                    style={{ maxWidth: '100%', maxHeight: '140px', objectFit: 'contain', borderRadius: '4px' }}
+                                    style={{ maxWidth: '100%', maxHeight: '140px', objectFit: 'contain' }}
                                     onError={(e) => {
                                       e.currentTarget.style.display = 'none';
                                       if (e.currentTarget.nextSibling) {
@@ -399,264 +573,312 @@ const AdminPanel = () => {
                                       }
                                     }}
                                   />
-                                  <div style={{ display: 'none', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#dc2626' }}>
-                                    <FileText size={40} />
-                                    <span style={{ fontSize: '12px', fontWeight: '600', marginTop: '6px', color: '#1e3a8a' }}>{doc.documentType.toUpperCase()}</span>
-                                    <span style={{ fontSize: '11px', color: '#64748b' }}>Click to view all pages</span>
+                                  <div
+                                    style={{
+                                      display: 'none',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      color: '#dc2626',
+                                      gap: '6px'
+                                    }}
+                                  >
+                                    <FileText size={36} />
+                                    <span style={{ fontSize: '12px', fontWeight: 600 }}>
+                                      Click to view pages
+                                    </span>
                                   </div>
-                                  <span style={{ 
-                                    position: 'absolute', bottom: '4px', right: '4px', 
-                                    backgroundColor: 'rgba(220, 38, 38, 0.9)', color: 'white', 
-                                    fontSize: '10px', padding: '2px 6px', borderRadius: '3px', fontWeight: 'bold' 
-                                  }}>
-                                    PDF
-                                  </span>
-                                </div>
+                                </>
                               ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#dc2626' }}>
-                                  <FileText size={40} />
-                                  <span style={{ fontSize: '13px', fontWeight: '600', marginTop: '6px', color: '#1e3a8a' }}>{doc.documentType.toUpperCase()} (PDF)</span>
-                                  <span style={{ fontSize: '11px', color: '#64748b' }}>Click to view document</span>
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    color: '#dc2626',
+                                    gap: '6px'
+                                  }}
+                                >
+                                  <FileText size={36} />
+                                  <span style={{ fontSize: '12px', fontWeight: 600 }}>
+                                    Click to view PDF
+                                  </span>
                                 </div>
                               )
                             ) : (
-                              <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <img 
-                                  src={url} 
-                                  alt={`${doc.documentType}`}
-                                  style={{ maxWidth: '100%', maxHeight: '140px', objectFit: 'contain', borderRadius: '4px' }}
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                    if (e.currentTarget.nextSibling) {
-                                      e.currentTarget.nextSibling.style.display = 'flex';
-                                    }
-                                  }}
-                                />
-                                <div style={{ display: 'none', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#2563eb' }}>
-                                  <FileText size={40} />
-                                  <span style={{ fontSize: '12px', fontWeight: '600', marginTop: '6px', color: '#1e3a8a' }}>{doc.documentType.toUpperCase()}</span>
-                                  <span style={{ fontSize: '11px', color: '#64748b' }}>Click to open</span>
-                                </div>
-                              </div>
+                              <img
+                                src={url}
+                                alt={doc.documentType}
+                                style={{ maxWidth: '100%', maxHeight: '140px', objectFit: 'contain' }}
+                              />
                             )}
                           </div>
-                          
-                          <div style={{ marginTop: '12px' }}>
-                            <button 
-                              className="btn-download"
-                              onClick={() => handleViewDocument(url, doc.documentType, doc.publicId)}
-                              style={{ 
-                                width: '100%',
-                                padding: '9px 16px',
-                                backgroundColor: '#1e3a8a',
-                                color: 'white',
-                                border: 'none',
-                                borderRadius: '6px',
-                                cursor: 'pointer',
-                                fontSize: '13px',
-                                fontWeight: '600',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: '8px',
-                                transition: 'background-color 0.2s'
-                              }}
-                            >
-                              <Eye size={15} /> View {isPDF ? 'PDF' : 'Document'}
-                            </button>
-                          </div>
+
+                          <button
+                            type="button"
+                            className="lr-doc-preview-btn"
+                            onClick={() => handleViewDocument(url, doc.documentType, doc.publicId)}
+                          >
+                            <Eye size={14} /> View {isPDF ? 'PDF' : 'Document'}
+                          </button>
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <p>No documents uploaded</p>
+                  <p style={{ margin: 0, color: '#55605a', fontSize: '14px' }}>
+                    No documents uploaded
+                  </p>
                 )}
               </div>
             </div>
 
-            <div className="modal-footer">
+            <div className="lr-admin-modal-footer">
               {selectedLawyer.status === 'pending' && (
                 <>
-                  <button className="btn-approve" onClick={() => handleApprove(selectedLawyer._id)}>
-                    Approve & Add to System
+                  <button
+                    type="button"
+                    className="lr-act-btn is-approve"
+                    onClick={() => setConfirmAction({ type: 'approve', lawyer: selectedLawyer })}
+                  >
+                    <UserCheck size={15} /> Approve &amp; Add to System
                   </button>
-                  <button className="btn-reject" onClick={() => handleReject(selectedLawyer._id)}>
-                    Reject Application
+                  <button
+                    type="button"
+                    className="lr-act-btn is-reject"
+                    onClick={() => setConfirmAction({ type: 'reject', lawyer: selectedLawyer })}
+                  >
+                    <X size={15} /> Reject Application
                   </button>
                 </>
               )}
-              <button onClick={() => setSelectedLawyer(null)}>Close</button>
+              <button
+                type="button"
+                className="lr-act-btn is-delete"
+                onClick={() => setSelectedLawyer(null)}
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Document Lightbox / In-App Viewer Modal */}
+      {/* In-App Confirmation Dialog */}
+      {confirmAction && (
+        <div
+          className="lr-admin-modal-overlay"
+          style={{ zIndex: 9950 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm admin action"
+          onClick={() => !submitting && setConfirmAction(null)}
+        >
+          <div className="lr-confirm-card" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: 0, fontSize: '19px', fontWeight: 700 }}>
+              {confirmAction.type === 'approve'
+                ? 'Approve Advocate Application?'
+                : confirmAction.type === 'reject'
+                  ? 'Reject Application?'
+                  : 'Delete Application Record?'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.55, color: '#55605a' }}>
+              {confirmAction.type === 'approve'
+                ? `${confirmAction.lawyer.name} will be added to the live verified directory immediately.`
+                : confirmAction.type === 'reject'
+                  ? `Are you sure you want to reject ${confirmAction.lawyer.name}'s application?`
+                  : `Permanently delete the application record for ${confirmAction.lawyer.name}? This cannot be undone.`}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+              <button
+                type="button"
+                className="lr-act-btn is-delete"
+                disabled={submitting}
+                onClick={() => setConfirmAction(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`lr-act-btn ${
+                  confirmAction.type === 'approve' ? 'is-approve' : 'is-reject'
+                }`}
+                disabled={submitting}
+                onClick={executeConfirmedAction}
+              >
+                {submitting
+                  ? 'Processing...'
+                  : confirmAction.type === 'approve'
+                    ? 'Confirm Approve'
+                    : confirmAction.type === 'reject'
+                      ? 'Confirm Reject'
+                      : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Document Lightbox / PDF Multi-Page Viewer */}
       {previewModal && (() => {
-        const proxyPdfUrl = `http://localhost:3000/api/new-lawyer/document-proxy?url=${encodeURIComponent(previewModal.url)}&publicId=${encodeURIComponent(previewModal.publicId || '')}`;
+        const proxyPdfUrl = `${API_URL}/api/new-lawyer/document-proxy?url=${encodeURIComponent(previewModal.url)}&publicId=${encodeURIComponent(previewModal.publicId || '')}`;
         const openUrl = previewModal.type === 'pdf' ? proxyPdfUrl : previewModal.url;
 
         return (
-          <div className="doc-modal-overlay" onClick={() => setPreviewModal(null)}>
-            <div className="doc-modal-content" onClick={(e) => e.stopPropagation()}>
-              <div className="doc-modal-header" style={{ flexWrap: 'wrap', gap: '10px' }}>
+          <div
+            className="lr-admin-modal-overlay"
+            style={{ zIndex: 9900 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Document preview viewer"
+            onClick={() => setPreviewModal(null)}
+          >
+            <div className="lr-lightbox-card" onClick={(e) => e.stopPropagation()}>
+              <div className="lr-lightbox-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {previewModal.type === 'pdf' ? <FileText size={22} color="#dc2626" /> : <ImageIcon size={22} color="#2563eb" />}
-                  <h3 style={{ margin: 0, fontSize: '17px', color: '#1e3a8a' }}>{previewModal.title}</h3>
+                  {previewModal.type === 'pdf' ? (
+                    <FileText size={20} color="#cff83e" />
+                  ) : (
+                    <ImageIcon size={20} color="#cff83e" />
+                  )}
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>
+                    {previewModal.title}
+                  </h3>
                 </div>
 
-                {/* View Mode Toggle for PDFs */}
                 {previewModal.type === 'pdf' && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
-                    <button 
+                  <div className="lr-mode-switcher">
+                    <button
+                      type="button"
+                      className={`lr-mode-btn ${pdfViewMode === 'continuous' ? 'is-active' : ''}`}
                       onClick={() => setPdfViewMode('continuous')}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        backgroundColor: pdfViewMode === 'continuous' ? '#1e3a8a' : 'transparent',
-                        color: pdfViewMode === 'continuous' ? 'white' : '#475569'
-                      }}
                     >
-                      All Pages (Continuous)
+                      All Pages
                     </button>
                     {previewModal.url.includes('cloudinary.com') && (
-                      <button 
+                      <button
+                        type="button"
+                        className={`lr-mode-btn ${pdfViewMode === 'image' ? 'is-active' : ''}`}
                         onClick={() => setPdfViewMode('image')}
-                        style={{
-                          padding: '5px 12px',
-                          borderRadius: '6px',
-                          border: 'none',
-                          fontSize: '12px',
-                          fontWeight: '600',
-                          cursor: 'pointer',
-                          backgroundColor: pdfViewMode === 'image' ? '#1e3a8a' : 'transparent',
-                          color: pdfViewMode === 'image' ? 'white' : '#475569'
-                        }}
                       >
-                        Page-by-Page (Page {pdfPage})
+                        Page {pdfPage}
                       </button>
                     )}
-                    <button 
+                    <button
+                      type="button"
+                      className={`lr-mode-btn ${pdfViewMode === 'proxy' ? 'is-active' : ''}`}
                       onClick={() => setPdfViewMode('proxy')}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        backgroundColor: pdfViewMode === 'proxy' ? '#1e3a8a' : 'transparent',
-                        color: pdfViewMode === 'proxy' ? 'white' : '#475569'
-                      }}
                     >
-                      Native PDF Stream
+                      Native PDF
                     </button>
-                    <button 
+                    <button
+                      type="button"
+                      className={`lr-mode-btn ${pdfViewMode === 'gdocs' ? 'is-active' : ''}`}
                       onClick={() => setPdfViewMode('gdocs')}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        backgroundColor: pdfViewMode === 'gdocs' ? '#1e3a8a' : 'transparent',
-                        color: pdfViewMode === 'gdocs' ? 'white' : '#475569'
-                      }}
                     >
                       Google Docs
                     </button>
                   </div>
                 )}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <a 
-                    href={openUrl} 
-                    target="_blank" 
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <a
+                    href={openUrl}
+                    target="_blank"
                     rel="noopener noreferrer"
                     style={{
-                      padding: '7px 15px',
-                      backgroundColor: '#1e3a8a',
-                      color: '#ffffff',
-                      borderRadius: '6px',
+                      padding: '7px 14px',
+                      backgroundColor: '#cff83e',
+                      color: '#0b0f0e',
+                      borderRadius: '9999px',
                       textDecoration: 'none',
-                      fontSize: '13px',
-                      fontWeight: '600',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px'
                     }}
                   >
-                    <ExternalLink size={14} /> Open in New Tab
+                    <ExternalLink size={13} /> Open New Tab
                   </a>
-                  <button 
-                    className="modal-close" 
+                  <button
+                    type="button"
+                    className="lr-modal-close-circle"
                     onClick={() => setPreviewModal(null)}
-                    style={{ fontSize: '26px', border: 'none', background: 'none', cursor: 'pointer', color: '#6b7280', lineHeight: 1 }}
+                    aria-label="Close document viewer"
                   >
-                    ×
+                    <X size={17} />
                   </button>
                 </div>
               </div>
-              
-              <div className="doc-modal-body" style={{ minHeight: '450px' }}>
+
+              <div
+                style={{
+                  padding: '16px',
+                  overflowY: 'auto',
+                  background: '#141918',
+                  minHeight: '460px',
+                  flex: 1
+                }}
+              >
                 {previewModal.type === 'pdf' ? (
                   pdfViewMode === 'continuous' ? (
-                    <div style={{ 
-                      display: 'flex', 
-                      flexDirection: 'column', 
-                      alignItems: 'center', 
-                      gap: '24px', 
-                      padding: '16px', 
-                      maxHeight: '74vh', 
-                      overflowY: 'auto',
-                      backgroundColor: '#334155',
-                      borderRadius: '8px'
-                    }}>
-                      <div style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: 'rgba(15, 23, 42, 0.85)', backdropFilter: 'blur(4px)', padding: '6px 16px', borderRadius: '20px', color: '#f8fafc', fontSize: '13px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>Scroll down to inspect all pages of this verification document</span>
-                      </div>
-
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(pageNum => {
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '20px',
+                        maxHeight: '72vh',
+                        overflowY: 'auto'
+                      }}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pageNum) => {
                         const pageUrl = previewModal.url.includes('/image/upload/')
-                          ? previewModal.url.replace('/image/upload/', `/image/upload/pg_${pageNum},f_jpg,q_auto/`).replace(/\.[a-zA-Z0-9]+($|\?)/i, '.jpg$1')
-                          : `http://localhost:3000/api/new-lawyer/document-proxy?url=${encodeURIComponent(previewModal.url)}&publicId=${encodeURIComponent(previewModal.publicId || '')}&page=${pageNum}`;
+                          ? previewModal.url
+                              .replace('/image/upload/', `/image/upload/pg_${pageNum},f_jpg,q_auto/`)
+                              .replace(/\.[a-zA-Z0-9]+($|\?)/i, '.jpg$1')
+                          : `${API_URL}/api/new-lawyer/document-proxy?url=${encodeURIComponent(
+                              previewModal.url
+                            )}&publicId=${encodeURIComponent(
+                              previewModal.publicId || ''
+                            )}&page=${pageNum}`;
 
                         return (
-                          <div 
-                            key={pageNum} 
+                          <div
+                            key={pageNum}
                             id={`pdf-page-${pageNum}`}
-                            style={{ 
-                              display: 'flex', 
-                              flexDirection: 'column', 
-                              alignItems: 'center', 
-                              width: '100%', 
-                              maxWidth: '850px',
-                              backgroundColor: '#ffffff',
-                              borderRadius: '6px',
-                              boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
-                              overflow: 'hidden'
+                            style={{
+                              width: '100%',
+                              maxWidth: '820px',
+                              background: '#ffffff',
+                              borderRadius: '14px',
+                              overflow: 'hidden',
+                              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)'
                             }}
                           >
-                            <div style={{ width: '100%', backgroundColor: '#f1f5f9', padding: '6px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0' }}>
-                              <span style={{ fontSize: '12px', fontWeight: '700', color: '#1e3a8a' }}>PAGE {pageNum}</span>
-                              <span style={{ fontSize: '11px', color: '#64748b' }}>{previewModal.title}</span>
+                            <div
+                              style={{
+                                background: '#f4f8f5',
+                                padding: '7px 16px',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                borderBottom: '1px solid #e5eae7'
+                              }}
+                            >
+                              <span>PAGE {pageNum}</span>
+                              <span style={{ color: '#55605a', fontWeight: 500 }}>
+                                {previewModal.title}
+                              </span>
                             </div>
-                            <img 
-                              src={pageUrl} 
+                            <img
+                              src={pageUrl}
                               alt={`Page ${pageNum}`}
                               style={{ width: '100%', height: 'auto', display: 'block' }}
-                              onError={(e) => {
-                                // If page > 1 fails, it means the document has fewer pages: hide the container
+                              onError={() => {
                                 const container = document.getElementById(`pdf-page-${pageNum}`);
-                                if (container) {
-                                  container.style.display = 'none';
-                                }
+                                if (container) container.style.display = 'none';
                               }}
                             />
                           </div>
@@ -664,113 +886,115 @@ const AdminPanel = () => {
                       })}
                     </div>
                   ) : pdfViewMode === 'image' && previewModal.url.includes('cloudinary.com') ? (
-                    <div style={{ textAlign: 'center', width: '100%', padding: '10px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginBottom: '14px' }}>
+                    <div style={{ textAlign: 'center', padding: '10px' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '12px',
+                          marginBottom: '14px'
+                        }}
+                      >
                         <button
+                          type="button"
+                          className="lr-act-btn is-delete"
                           onClick={() => {
-                            setPdfPage(p => Math.max(1, p - 1));
+                            setPdfPage((p) => Math.max(1, p - 1));
                             setMaxPageReached(false);
                           }}
                           disabled={pdfPage <= 1}
+                        >
+                          Previous
+                        </button>
+                        <span
                           style={{
-                            padding: '6px 14px',
-                            borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
-                            backgroundColor: pdfPage <= 1 ? '#f1f5f9' : '#ffffff',
-                            cursor: pdfPage <= 1 ? 'not-allowed' : 'pointer',
-                            fontWeight: '600',
+                            color: '#0b0f0e',
+                            background: '#cff83e',
+                            padding: '5px 14px',
+                            borderRadius: '9999px',
                             fontSize: '13px',
-                            color: pdfPage <= 1 ? '#94a3b8' : '#1e3a8a',
-                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
+                            fontWeight: 700
                           }}
                         >
-                          Previous Page
-                        </button>
-                        <span style={{ 
-                          fontSize: '13px', 
-                          fontWeight: '700', 
-                          color: '#1e3a8a',
-                          backgroundColor: '#e0e7ff',
-                          padding: '4px 14px',
-                          borderRadius: '20px'
-                        }}>
                           Page {pdfPage}
                         </span>
                         <button
-                          onClick={() => setPdfPage(p => p + 1)}
+                          type="button"
+                          className="lr-act-btn is-delete"
+                          onClick={() => setPdfPage((p) => p + 1)}
                           disabled={maxPageReached}
-                          style={{
-                            padding: '6px 14px',
-                            borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
-                            backgroundColor: maxPageReached ? '#f1f5f9' : '#ffffff',
-                            cursor: maxPageReached ? 'not-allowed' : 'pointer',
-                            fontWeight: '600',
-                            fontSize: '13px',
-                            color: maxPageReached ? '#94a3b8' : '#1e3a8a',
-                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                          }}
                         >
-                          Next Page
+                          Next
                         </button>
                       </div>
 
-                      <img 
+                      <img
                         key={pdfPage}
                         src={
-                          previewModal.url.includes('/image/upload/') 
-                            ? previewModal.url.replace('/image/upload/', `/image/upload/pg_${pdfPage},f_jpg,q_auto/`).replace(/\.[a-zA-Z0-9]+($|\?)/i, '.jpg$1')
-                            : `http://localhost:3000/api/new-lawyer/document-proxy?url=${encodeURIComponent(previewModal.url)}&publicId=${encodeURIComponent(previewModal.publicId || '')}&page=${pdfPage}`
-                        } 
+                          previewModal.url.includes('/image/upload/')
+                            ? previewModal.url
+                                .replace('/image/upload/', `/image/upload/pg_${pdfPage},f_jpg,q_auto/`)
+                                .replace(/\.[a-zA-Z0-9]+($|\?)/i, '.jpg$1')
+                            : `${API_URL}/api/new-lawyer/document-proxy?url=${encodeURIComponent(
+                                previewModal.url
+                              )}&publicId=${encodeURIComponent(
+                                previewModal.publicId || ''
+                              )}&page=${pdfPage}`
+                        }
                         alt={`Page ${pdfPage}`}
-                        style={{ 
-                          maxWidth: '100%', 
-                          maxHeight: '66vh', 
-                          objectFit: 'contain', 
-                          borderRadius: '8px', 
-                          boxShadow: '0 4px 15px rgba(0,0,0,0.12)' 
+                        style={{
+                          maxWidth: '100%',
+                          maxHeight: '64vh',
+                          objectFit: 'contain',
+                          borderRadius: '12px'
                         }}
                         onLoad={() => setMaxPageReached(false)}
                         onError={() => {
                           if (pdfPage > 1) {
                             setMaxPageReached(true);
-                            setPdfPage(p => Math.max(1, p - 1));
-                            alert(`Reached end of document. Page ${pdfPage - 1} was the last page.`);
+                            setPdfPage((p) => Math.max(1, p - 1));
                           } else {
                             setPdfViewMode('continuous');
                           }
                         }}
                       />
-                      <p style={{ margin: '10px 0 0 0', fontSize: '12px', color: '#6b7280' }}>
-                        Viewing Page {pdfPage}. Use Next / Previous buttons to navigate all pages, or switch to "All Pages (Continuous)" to scroll all pages together.
-                      </p>
                     </div>
                   ) : pdfViewMode === 'gdocs' ? (
-                    <iframe 
-                      src={`https://docs.google.com/viewer?url=${encodeURIComponent(proxyPdfUrl)}&embedded=true`}
+                    <iframe
+                      src={`https://docs.google.com/viewer?url=${encodeURIComponent(
+                        proxyPdfUrl
+                      )}&embedded=true`}
                       title="Google Docs PDF Preview"
-                      style={{ width: '100%', height: '74vh', border: 'none', borderRadius: '8px' }}
+                      style={{ width: '100%', height: '72vh', border: 'none', borderRadius: '12px' }}
                     />
                   ) : (
-                    <iframe 
-                      src={proxyPdfUrl} 
+                    <iframe
+                      src={proxyPdfUrl}
                       title="Streamed PDF Preview"
-                      style={{ width: '100%', height: '74vh', border: 'none', borderRadius: '8px' }}
+                      style={{ width: '100%', height: '72vh', border: 'none', borderRadius: '12px' }}
                     />
                   )
                 ) : (
-                  <img 
-                    src={previewModal.url} 
-                    alt="Document Preview"
-                    style={{ maxWidth: '100%', maxHeight: '74vh', objectFit: 'contain', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                  />
+                  <div style={{ display: 'flex', justifyContent: 'center' }}>
+                    <img
+                      src={previewModal.url}
+                      alt="Document Preview"
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: '72vh',
+                        objectFit: 'contain',
+                        borderRadius: '12px'
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             </div>
           </div>
         );
       })()}
-    </div>
+    </main>
   );
 };
 

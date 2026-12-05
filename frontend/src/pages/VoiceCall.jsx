@@ -1,105 +1,125 @@
 import React, { useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { ZegoUIKitPrebuilt } from '@zegocloud/zego-uikit-prebuilt';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Phone, Video, ArrowLeft } from 'lucide-react';
+import { useCall } from '../context/CallContext';
 
+/**
+ * Direct-link wrapper page for /voice-call routes.
+ * Launches the global WebRTC CallContext session when invoked with receiverId & initiator params.
+ */
 const VoiceCall = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const containerRef = useRef(null);
-  const zpRef = useRef(null);
-  
+  const { callState, startCall } = useCall();
+  const triggeredRef = useRef(false);
+
   const roomId = searchParams.get('roomId');
-  const userName = searchParams.get('userName');
   const receiverId = searchParams.get('receiverId');
-  const callType = searchParams.get('callType') || 'video';
+  const peerName = searchParams.get('peerName') || searchParams.get('userName') || 'Consultation Peer';
+  const callType = searchParams.get('callType') === 'audio' ? 'audio' : 'video';
+  const initiator = searchParams.get('initiator') === 'true';
 
   useEffect(() => {
-    const initCall = async () => {
-      const user = JSON.parse(localStorage.getItem('user'));
-      
-      if (!roomId) {
-        navigate('/');
-        return;
-      }
-
-      if (!user) {
-        navigate('/login');
-        return;
-      }
-
-      // Log call start to database
-      if (receiverId && roomId) {
-        const token = localStorage.getItem('token');
-        if (token) {
-          axios.post('http://localhost:3000/api/calls/log-start', {
-            receiverId,
-            roomId,
-            callType
-          }, {
-            headers: { Authorization: `Bearer ${token}` }
-          }).catch(err => console.error("Call start log error:", err));
-        }
-      }
-
-      try {
-        const appId = Number(import.meta.env.VITE_ZEGO_APP_ID);
-        const serverSecret = import.meta.env.VITE_ZEGO_SERVER_SECRET;
-
-        const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-          appId,
-          serverSecret,
-          roomId,
-          user._id,
-          userName || user.name
-        );
-
-        const zp = ZegoUIKitPrebuilt.create(kitToken);
-        zpRef.current = zp;
-
-        zp.joinRoom({
-          container: containerRef.current,
-          scenario: {
-            mode: callType === 'video' 
-              ? ZegoUIKitPrebuilt.OneONoneCall 
-              : ZegoUIKitPrebuilt.OneONoneCall,
-          },
-          turnOnCameraWhenJoining: callType === 'video',
-          turnOnMicrophoneWhenJoining: true,
-          showScreenSharingButton: false,
-          showPreJoinView: false,
-          onLeaveRoom: () => {
-            const token = localStorage.getItem('token');
-            if (token && roomId) {
-              axios.post('http://localhost:3000/api/calls/log-end', { roomId, status: 'completed' }, {
-                headers: { Authorization: `Bearer ${token}` }
-              }).catch(err => console.error("Call log end error:", err));
-            }
-            navigate(-1);
-          }
-        });
-      } catch (error) {
-        console.error('Error initializing call:', error);
-        navigate(-1);
-      }
-    };
-
-    initCall();
-
-    return () => {
-      if (zpRef.current) {
-        try {
-          zpRef.current.destroy();
-        } catch (error) {
-          console.error('Cleanup error:', error);
-        }
-      }
-    };
-  }, [roomId, userName, callType, navigate]);
+    if (initiator && receiverId && !triggeredRef.current && callState.phase === 'idle') {
+      triggeredRef.current = true;
+      startCall({
+        to: receiverId,
+        peerName,
+        callType,
+        customRoomId: roomId || null
+      });
+    }
+  }, [initiator, receiverId, peerName, callType, roomId, callState.phase, startCall]);
 
   return (
-    <div style={{ width: '100vw', height: '100vh', backgroundColor: '#1a1a1a' }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+    <div
+      style={{
+        minHeight: 'calc(100vh - 64px)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px',
+        background: 'linear-gradient(180deg, #f6faf7 0%, #f4f7f5 100%)',
+        color: '#0b0f0e',
+        fontFamily: "'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        textAlign: 'center',
+        gap: '14px'
+      }}
+    >
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '24px',
+          padding: '32px',
+          maxWidth: '420px',
+          width: '100%',
+          boxShadow: '0 16px 40px rgba(11, 15, 14, 0.08)'
+        }}
+      >
+        <div
+          style={{
+            width: '56px',
+            height: '56px',
+            borderRadius: '50%',
+            background: '#e8f1ec',
+            color: '#1e3a2f',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: '12px'
+          }}
+        >
+          {callType === 'audio' ? <Phone size={24} /> : <Video size={24} />}
+        </div>
+        <h2 style={{ margin: '0 0 8px 0', fontSize: '20px' }}>
+          WebRTC {callType === 'audio' ? 'Voice' : 'Video'} Consultation
+        </h2>
+        <p style={{ margin: '0 0 22px 0', color: '#5c6660', fontSize: '14px' }}>
+          {callState.statusNotice ||
+            (callState.phase === 'idle'
+              ? `Ready to start a peer-to-peer call${peerName ? ` with ${peerName}` : ''}.`
+              : `Call status: ${callState.connectionState}`)}
+        </p>
+
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {receiverId && callState.phase === 'idle' && (
+            <button
+              type="button"
+              onClick={() => startCall({ to: receiverId, peerName, callType })}
+              style={{
+                background: '#0b0f0e',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '9999px',
+                padding: '10px 18px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Start Call
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => navigate('/chat')}
+            style={{
+              background: '#e8f1ec',
+              color: '#0b0f0e',
+              border: 'none',
+              borderRadius: '9999px',
+              padding: '10px 18px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <ArrowLeft size={16} /> Back to Messages
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

@@ -1,46 +1,63 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import io from 'socket.io-client';
-import { 
-  Phone, 
-  Video, 
-  Paperclip, 
-  Image as ImageIcon, 
-  Send, 
-  Check, 
-  X, 
-  Clock, 
-  FileText, 
-  ExternalLink, 
-  AlertCircle, 
-  CheckCircle2 
+import {
+  Phone,
+  Video,
+  Paperclip,
+  Image as ImageIcon,
+  Send,
+  Clock,
+  FileText,
+  ExternalLink,
+  AlertCircle,
+  CheckCircle2,
+  Search,
+  MessageSquare,
+  ShieldCheck,
+  MapPin,
+  Lock,
+  X,
+  UserPlus,
+  Inbox,
+  Check,
+  Users,
+  Briefcase
 } from 'lucide-react';
+import { API_URL } from '../config/env';
+import { initSocket } from '../utils/socket';
 import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
+import { useCall } from '../context/CallContext';
 import { ServiceSkeleton, ChatHistorySkeleton } from '../components/Skeleton';
 import './ServicePage.css';
 
-const socket = io("http://localhost:3000", {
-  auth: {
-    token: localStorage.getItem('token') || ''
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    return null;
   }
-});
+};
 
 const ServicePage = () => {
   const [lawyers, setLawyers] = useState([]);
   const [activeChats, setActiveChats] = useState([]);
+  const [pendingRequests, setPendingRequests] = useState([]);
   const [selectedChat, setSelectedChat] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
-  const [chatMessage, setChatMessage] = useState("");
+  const [chatMessage, setChatMessage] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState(0);
   const [loadingChat, setLoadingChat] = useState(false);
-  const [incomingCall, setIncomingCall] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const navigate = useNavigate();
-  
-  const user = JSON.parse(localStorage.getItem('user'));
-  
+  const { startCall: startWebRtcCall } = useCall();
+
+  const user = getStoredUser();
+  const isLawyer = user?.role === 'lawyer';
+
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
   const photoInputRef = useRef(null);
@@ -54,17 +71,20 @@ const ServicePage = () => {
 
     const fetchData = async () => {
       try {
-        const lawyerRes = await axios.get('http://localhost:3000/api/auth/lawyers');
+        const authConfig = { headers: { Authorization: `Bearer ${token}` } };
+        const [lawyerRes, chatRes, pendingRes] = await Promise.all([
+          axios.get(`${API_URL}/api/auth/lawyers`),
+          axios.get(`${API_URL}/api/connect/my-connections`, authConfig),
+          user.role === 'lawyer'
+            ? axios.get(`${API_URL}/api/connect/pending`, authConfig).catch(() => ({ data: [] }))
+            : Promise.resolve({ data: [] })
+        ]);
         setLawyers(Array.isArray(lawyerRes.data) ? lawyerRes.data : []);
-
-        const chatRes = await axios.get('http://localhost:3000/api/connect/my-connections', {
-            headers: { Authorization: `Bearer ${token}` }
-        });
         setActiveChats(Array.isArray(chatRes.data) ? chatRes.data : []);
-        
-        setLoading(false);
+        setPendingRequests(Array.isArray(pendingRes.data) ? pendingRes.data : []);
       } catch (error) {
-        console.error("Error fetching data:", error);
+        console.error('Error fetching data:', error);
+      } finally {
         setLoading(false);
       }
     };
@@ -75,35 +95,34 @@ const ServicePage = () => {
   useEffect(() => {
     if (selectedChat && user?._id) {
       const token = localStorage.getItem('token');
-      if (token && socket.auth?.token !== token) {
-        socket.auth = { token };
-        socket.disconnect().connect();
-      }
-      socket.emit("join_room", user._id);
-      
+      const socket = initSocket(token);
+
       setLoadingChat(true);
-      fetch(`http://localhost:3000/api/chat/history/${selectedChat._id}`, {
+      fetch(`${API_URL}/api/chat/history/${selectedChat._id}`, {
         headers: {
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
       })
         .then((res) => res.json())
         .then((data) => setChatMessages(Array.isArray(data) ? data : []))
-        .catch((err) => console.log("Error fetching chat history:", err))
+        .catch((err) => console.log('Error fetching chat history:', err))
         .finally(() => setLoadingChat(false));
 
       const handleReceiveMessage = (data) => {
-        if (data.sender === selectedChat._id || data.sender === user._id) {
+        const sId = String(data.senderId || data.sender || '');
+        const rId = String(data.receiver || '');
+        if (sId === selectedChat._id || (sId === user._id && rId === selectedChat._id)) {
           setChatMessages((prev) => [...prev, data]);
         }
       };
 
-      socket.on("receive_message", handleReceiveMessage);
+      socket?.on('message:new', handleReceiveMessage);
       return () => {
-        socket.off("receive_message", handleReceiveMessage);
+        socket?.off('message:new', handleReceiveMessage);
       };
     }
+    return undefined;
   }, [selectedChat, user?._id]);
 
   useEffect(() => {
@@ -111,25 +130,14 @@ const ServicePage = () => {
   }, [chatMessages]);
 
   useEffect(() => {
-    socket.on("incoming_call", (data) => {
-      setIncomingCall(data);
-    });
-
-    socket.on("incoming_call_notification", (data) => {
-      const accept = window.confirm(`${data.callerName} is calling you (${data.callType}). Accept?`);
-      if (accept) {
-        navigate(`/voice-call?roomId=${data.roomId}&userName=${user.name}&callType=${data.callType}`);
-      }
-    });
-
-    return () => {
-      socket.off("incoming_call");
-      socket.off("incoming_call_notification");
-    };
-  }, [user?._id, navigate]);
+    const token = localStorage.getItem('token');
+    if (token) {
+      initSocket(token);
+    }
+  }, [user?._id]);
 
   const sendMessage = async () => {
-    if (chatMessage.trim() === "" || !selectedChat) return;
+    if (chatMessage.trim() === '' || !selectedChat) return;
 
     const roomKey = generateRoomKey(user._id, selectedChat._id);
     const encryptedText = encryptMessage(chatMessage, roomKey);
@@ -142,23 +150,39 @@ const ServicePage = () => {
       createdAt: new Date()
     };
 
-    socket.emit("send_message", messageData);
+    const socket = initSocket();
+    socket?.emit('message:send', {
+      to: selectedChat._id,
+      text: encryptedText,
+      type: 'text',
+      isE2EE: true
+    });
     setChatMessages((prev) => [...prev, messageData]);
-    setChatMessage("");
+    setChatMessage('');
   };
 
   const uploadAndSend = async (file) => {
     if (!file || !selectedChat) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setStatusMessage({ type: 'error', text: `"${file.name}" exceeds the 10 MB upload limit.` });
+      return;
+    }
     try {
       setUploading(true);
+      setUploadPercent(0);
       const token = localStorage.getItem('token');
       const formData = new FormData();
       formData.append('file', file);
 
-      const res = await axios.post('http://localhost:3000/api/chat/upload', formData, {
+      const res = await axios.post(`${API_URL}/api/chat/upload`, formData, {
         headers: {
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'multipart/form-data'
+        },
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            setUploadPercent(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+          }
         }
       });
 
@@ -166,11 +190,12 @@ const ServicePage = () => {
       const isImg = fileType?.startsWith('image/');
       const roomKey = generateRoomKey(user._id, selectedChat._id);
       const plainLabel = isImg ? 'Shared an image' : `Shared document: ${fileName}`;
+      const encryptedLabel = encryptMessage(plainLabel, roomKey);
 
       const messageData = {
         sender: user._id,
         receiver: selectedChat._id,
-        message: encryptMessage(plainLabel, roomKey),
+        message: encryptedLabel,
         isE2EE: true,
         fileUrl,
         fileName,
@@ -178,13 +203,24 @@ const ServicePage = () => {
         createdAt: new Date()
       };
 
-      socket.emit("send_message", messageData);
+      const socket = initSocket(token);
+      socket?.emit('message:send', {
+        to: selectedChat._id,
+        text: encryptedLabel,
+        type: 'attachments',
+        attachments: [{ url: fileUrl, name: fileName, mimeType: fileType }],
+        isE2EE: true
+      });
       setChatMessages((prev) => [...prev, messageData]);
     } catch (err) {
-      console.error("Upload error:", err);
-      alert(err.response?.data?.message || "Failed to upload file");
+      console.error('Upload error:', err);
+      setStatusMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to upload file'
+      });
     } finally {
       setUploading(false);
+      setUploadPercent(0);
     }
   };
 
@@ -206,281 +242,583 @@ const ServicePage = () => {
 
   const startAudioCall = () => {
     if (!selectedChat) return;
-    
-    const roomId = `audio_${user._id}_${selectedChat._id}_${Date.now()}`;
-    
-    const callNotification = {
-      sender: user._id,
-      receiver: selectedChat._id,
-      message: `Started an audio consultation call`,
-      createdAt: new Date(),
-      isSystemMessage: true
-    };
-    setChatMessages((prev) => [...prev, callNotification]);
-    
-    socket.emit("notify_call", {
-      callerId: user._id,
-      receiverId: selectedChat._id,
-      callerName: user.name,
-      roomId: roomId,
+    startWebRtcCall({
+      to: selectedChat._id,
+      peerName: selectedChat.name,
       callType: 'audio'
     });
-
-    setTimeout(() => {
-      navigate(`/voice-call?roomId=${roomId}&userName=${user.name}&callType=audio`);
-    }, 1000);
   };
 
   const startVideoCall = () => {
     if (!selectedChat) return;
-
-    const roomId = `video_${user._id}_${selectedChat._id}_${Date.now()}`;
-
-    const callNotification = {
-      sender: user._id,
-      receiver: selectedChat._id,
-      message: `Started a video consultation session`,
-      createdAt: new Date(),
-      isSystemMessage: true
-    };
-    setChatMessages((prev) => [...prev, callNotification]);
-
-    socket.emit("notify_call", {
-      callerId: user._id,
-      receiverId: selectedChat._id,
-      callerName: user.name,
-      roomId: roomId,
+    startWebRtcCall({
+      to: selectedChat._id,
+      peerName: selectedChat.name,
       callType: 'video'
     });
-
-    setTimeout(() => {
-      navigate(`/voice-call?roomId=${roomId}&userName=${user.name}&callType=video`);
-    }, 1000);
   };
 
   const sendRequest = async (lawyerId) => {
     try {
       const token = localStorage.getItem('token');
-      
       if (!token) {
         setStatusMessage({ type: 'error', text: 'Please log in to send connection requests.' });
         setTimeout(() => navigate('/login'), 1500);
         return;
       }
 
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      
-      await axios.post('http://localhost:3000/api/connect/send', { lawyerId }, config);
-      setStatusMessage({ type: 'success', text: 'Connection request sent successfully! You will be notified once accepted.' });
+      await axios.post(
+        `${API_URL}/api/connect/send`,
+        { lawyerId },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setStatusMessage({
+        type: 'success',
+        text: 'Connection request sent successfully! You will be notified once accepted.'
+      });
       setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
     } catch (error) {
-      console.error("Request error full response:", error.response);
-      setStatusMessage({ type: 'error', text: "Request failed: " + (error.response?.data?.message || error.message) });
+      setStatusMessage({
+        type: 'error',
+        text: 'Request failed: ' + (error.response?.data?.message || error.message)
+      });
       setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
     }
   };
 
+  const handleAcceptRequest = async (reqId) => {
+    try {
+      const token = localStorage.getItem('token');
+      const authConfig = { headers: { Authorization: `Bearer ${token}` } };
+      await axios.put(`${API_URL}/api/connect/accept/${reqId}`, {}, authConfig);
+      setPendingRequests((prev) => prev.filter((req) => req._id !== reqId));
+      const chatRes = await axios.get(`${API_URL}/api/connect/my-connections`, authConfig);
+      setActiveChats(Array.isArray(chatRes.data) ? chatRes.data : []);
+      setStatusMessage({
+        type: 'success',
+        text: 'Client request accepted! You can now open chat or start a call.'
+      });
+      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
+    } catch (error) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Could not accept request: ' + (error.response?.data?.message || error.message)
+      });
+      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
+    }
+  };
+
+  const handleDeclineRequest = async (reqId) => {
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put(
+        `${API_URL}/api/connect/reject/${reqId}`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setPendingRequests((prev) => prev.filter((req) => req._id !== reqId));
+      setStatusMessage({ type: 'success', text: 'Client connection request declined.' });
+      setTimeout(() => setStatusMessage({ type: '', text: '' }), 3500);
+    } catch (error) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Could not decline request: ' + (error.response?.data?.message || error.message)
+      });
+      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
+    }
+  };
+
+  const filteredActiveChats = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return activeChats;
+    return activeChats.filter((c) =>
+      [c.name, c.email, c.city].filter(Boolean).some((val) => String(val).toLowerCase().includes(q))
+    );
+  }, [activeChats, searchQuery]);
+
+  const filteredPendingRequests = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return pendingRequests;
+    return pendingRequests.filter((req) =>
+      [req.sender?.name, req.sender?.email]
+        .filter(Boolean)
+        .some((val) => String(val).toLowerCase().includes(q))
+    );
+  }, [pendingRequests, searchQuery]);
+
+  const filteredLawyers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const peers = lawyers.filter((l) => String(l._id) !== String(user?._id || ''));
+    if (!q) return peers;
+    return peers.filter((l) =>
+      [l.name, l.specialization, l.city]
+        .filter(Boolean)
+        .some((val) => String(val).toLowerCase().includes(q))
+    );
+  }, [lawyers, searchQuery, user?._id]);
+
   if (loading) {
-    return <ServiceSkeleton />;
+    return (
+      <div className="lr-service-page">
+        <div className="lr-service-layout">
+          <div className="lr-service-main">
+            <ServiceSkeleton />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="service-wrapper">
-      <div className="service-container">
-        <h2>Find a Lawyer</h2>
-
-        {statusMessage.text && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            padding: '12px 18px',
-            borderRadius: '8px',
-            marginBottom: '20px',
-            fontSize: '14px',
-            fontWeight: '500',
-            backgroundColor: statusMessage.type === 'success' ? '#f0fdf4' : '#fef2f2',
-            border: statusMessage.type === 'success' ? '1px solid #bbf7d0' : '1px solid #fecaca',
-            color: statusMessage.type === 'success' ? '#15803d' : '#b91c1c'
-          }}>
-            {statusMessage.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-            <span>{statusMessage.text}</span>
-          </div>
-        )}
-
-        {activeChats.length > 0 && (
-          <div className="section">
-              <h3>Active Chats</h3>
-              <div className="card-list">
-                  {activeChats.map((chatUser) => (
-                      <div key={chatUser._id} className="card active-chat">
-                          <h4>{chatUser.name}</h4>
-                          <button 
-                              className="chat-btn"
-                              onClick={() => setSelectedChat(chatUser)}
-                          >
-                              Open Chat
-                          </button>
-                      </div>
-                  ))}
-              </div>
-          </div>
-        )}
-
-        <h3>Available Lawyers</h3>
-        <div className="card-list">
-          {lawyers.length > 0 ? lawyers.map((lawyer) => (
-            <div key={lawyer._id} className="card">
-              <div className="lawyer-image">
-                {lawyer.profileImage ? (
-                  <img src={lawyer.profileImage} alt={lawyer.name} />
-                ) : (
-                  <div className="avatar-placeholder">{lawyer.name.charAt(0).toUpperCase()}</div>
-                )}
-              </div>
-              <h4>{lawyer.name}</h4>
-              <p>{lawyer.specialization || "General Lawyer"}</p>
-              <button className="connect-btn" onClick={() => sendRequest(lawyer._id)}>Connect +</button>
+    <main className="lr-service-page">
+      <div className="lr-service-layout">
+        <div className="lr-service-main">
+          <header className="lr-service-hero">
+            <div>
+              <span className="lr-service-pill">
+                {isLawyer ? <Briefcase size={12} /> : <Lock size={12} />}
+                {isLawyer ? 'Advocate Practice Desk' : 'Encrypted Consultation Services'}
+              </span>
+              <h1>{isLawyer ? 'Client Desk & Live Consultations' : 'Legal Services & Live Chat'}</h1>
+              <p>
+                {isLawyer
+                  ? 'Review incoming client connection requests, chat securely, and start live WebRTC audio or video consultations.'
+                  : 'Connect with verified advocates, manage active consultations, and start WebRTC calls directly from your workspace.'}
+              </p>
             </div>
-          )) : <p>No lawyers found. Is the backend running?</p>}
-        </div>
-      </div>
 
-      {selectedChat && (
-        <div className="chat-sidebar">
-          <div className="chat-header-sidebar">
-            <h3>{selectedChat.name}</h3>
-            <div className="chat-actions-sidebar">
-              <button className="action-btn-sidebar" onClick={startAudioCall} title="Audio Call" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Phone size={16} />
-              </button>
-              <button className="action-btn-sidebar" onClick={startVideoCall} title="Video Call" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Video size={16} />
-              </button>
+            <div className="lr-service-search-wrap">
+              <Search size={16} className="lr-service-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                placeholder={
+                  isLawyer ? 'Search clients, requests, or peers...' : 'Search advocate or city...'
+                }
+                aria-label={isLawyer ? 'Search clients and advocates' : 'Search advocates'}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="lr-service-search-input"
+              />
             </div>
-            <button className="close-btn" onClick={() => setSelectedChat(null)}>×</button>
-          </div>
+          </header>
 
-          <div className="chat-messages-sidebar">
-            {loadingChat ? (
-              <ChatHistorySkeleton count={4} />
-            ) : (
-              chatMessages.map((msg, index) => (
-              msg.isSystemMessage ? (
-                <div key={index} className="system-message">
-                  <p>{msg.message}</p>
+          {statusMessage.text && (
+            <div
+              role="status"
+              className={`lr-service-alert ${
+                statusMessage.type === 'success' ? 'is-success' : 'is-error'
+              }`}
+            >
+              {statusMessage.type === 'success' ? (
+                <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+              ) : (
+                <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              )}
+              <span>{statusMessage.text}</span>
+            </div>
+          )}
+
+          {isLawyer && (
+            <section className="lr-service-section" aria-labelledby="pending-requests-heading">
+              <h2 id="pending-requests-heading" className="lr-service-section-title">
+                <Inbox size={19} color="#166534" /> Incoming Client Requests (
+                {filteredPendingRequests.length})
+              </h2>
+
+              {filteredPendingRequests.length === 0 ? (
+                <div className="lr-service-card" style={{ textAlign: 'center', padding: '28px' }}>
+                  <p style={{ margin: 0, color: '#55605a' }}>
+                    {searchQuery.trim()
+                      ? 'No pending client requests match your search.'
+                      : 'All caught up — no pending client connection requests right now.'}
+                  </p>
                 </div>
               ) : (
-                <div key={index} className={`message-row ${msg.sender === user._id ? "my-message" : "other-message"}`}>
-                  <div className="bubble">
-                    {msg.fileUrl && (
-                      <div style={{ marginBottom: '8px' }}>
-                        {msg.fileType?.startsWith('image/') ? (
-                          <a href={msg.fileUrl} target="_blank" rel="noopener noreferrer">
-                            <img 
-                              src={msg.fileUrl} 
-                              alt={msg.fileName || "Attachment"} 
-                              style={{ maxWidth: '200px', maxHeight: '180px', borderRadius: '6px', display: 'block', objectFit: 'cover' }} 
-                            />
-                          </a>
-                        ) : (
-                          <a 
-                            href={msg.fileUrl} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            style={{ 
-                              display: 'inline-flex', 
-                              alignItems: 'center', 
-                              gap: '6px', 
-                              background: msg.sender === user._id ? 'rgba(255,255,255,0.2)' : '#f1f5f9',
-                              color: msg.sender === user._id ? '#fff' : '#2563eb',
-                              padding: '6px 10px',
-                              borderRadius: '6px',
-                              textDecoration: 'none',
-                              fontWeight: '600',
-                              fontSize: '12px'
-                            }}
-                          >
-                            <FileText size={14} /> {msg.fileName || 'View Document'} <ExternalLink size={12} />
-                          </a>
+                <div className="lr-service-grid">
+                  {filteredPendingRequests.map((req) => {
+                    const senderName = req.sender?.name || 'New Client';
+                    const initial = senderName.trim().charAt(0).toUpperCase();
+                    return (
+                      <article key={req._id} className="lr-service-card">
+                        <div className="lr-service-card-head">
+                          <div className="lr-service-avatar">{initial}</div>
+                          <div style={{ minWidth: 0 }}>
+                            <h3 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 600 }}>
+                              {senderName}
+                            </h3>
+                            <span className="lr-service-pending-badge">Pending Request</span>
+                          </div>
+                        </div>
+                        {req.sender?.email && (
+                          <div style={{ fontSize: '13px', color: '#55605a' }}>
+                            {req.sender.email}
+                          </div>
                         )}
+                        <div className="lr-service-card-actions">
+                          <button
+                            type="button"
+                            className="lr-service-btn-accept"
+                            onClick={() => handleAcceptRequest(req._id)}
+                          >
+                            <Check size={14} /> Accept
+                          </button>
+                          <button
+                            type="button"
+                            className="lr-service-btn-decline"
+                            onClick={() => handleDeclineRequest(req._id)}
+                          >
+                            <X size={14} /> Decline
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {(filteredActiveChats.length > 0 || isLawyer) && (
+            <section className="lr-service-section" aria-labelledby="active-chats-heading">
+              <h2 id="active-chats-heading" className="lr-service-section-title">
+                {isLawyer ? (
+                  <Users size={19} color="#166534" />
+                ) : (
+                  <MessageSquare size={19} color="#166534" />
+                )}{' '}
+                {isLawyer
+                  ? `Active Client Consultations (${filteredActiveChats.length})`
+                  : `Active Consultations (${filteredActiveChats.length})`}
+              </h2>
+
+              {filteredActiveChats.length === 0 ? (
+                <div className="lr-service-card" style={{ textAlign: 'center', padding: '28px' }}>
+                  <p style={{ margin: 0, color: '#55605a' }}>
+                    {activeChats.length === 0
+                      ? 'Accepted clients will appear here for live messaging and encrypted calls.'
+                      : 'No connected clients match your search.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="lr-service-grid">
+                  {filteredActiveChats.map((chatUser) => {
+                    const initial = (chatUser.name || 'U').trim().charAt(0).toUpperCase();
+                    return (
+                      <article key={chatUser._id} className="lr-service-card is-connected">
+                        <div className="lr-service-card-head">
+                          <div className="lr-service-avatar">
+                            {chatUser.profilePic ? (
+                              <img src={chatUser.profilePic} alt={chatUser.name} />
+                            ) : (
+                              initial
+                            )}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <h3 style={{ margin: '0 0 3px', fontSize: '16px', fontWeight: 600 }}>
+                              {chatUser.name}
+                            </h3>
+                            <span className="lr-service-spec-chip">
+                              {isLawyer ? 'Connected Client' : 'Connected'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {chatUser.email && isLawyer && (
+                          <div style={{ fontSize: '13px', color: '#55605a' }}>{chatUser.email}</div>
+                        )}
+
+                        <div className="lr-service-card-actions">
+                          <button
+                            type="button"
+                            className="lr-service-btn-chat"
+                            onClick={() => setSelectedChat(chatUser)}
+                          >
+                            <MessageSquare size={15} /> Live Chat
+                          </button>
+                          <button
+                            type="button"
+                            className="lr-service-btn-soft"
+                            onClick={() =>
+                              startWebRtcCall({
+                                to: chatUser._id,
+                                peerName: chatUser.name,
+                                callType: 'video'
+                              })
+                            }
+                            aria-label={`Video call ${chatUser.name}`}
+                            title="Video Call"
+                          >
+                            <Video size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="lr-service-btn-soft"
+                            onClick={() =>
+                              startWebRtcCall({
+                                to: chatUser._id,
+                                peerName: chatUser.name,
+                                callType: 'audio'
+                              })
+                            }
+                            aria-label={`Voice call ${chatUser.name}`}
+                            title="Voice Call"
+                          >
+                            <Phone size={15} />
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="lr-service-section" aria-labelledby="avail-lawyers-heading">
+            <h2 id="avail-lawyers-heading" className="lr-service-section-title">
+              <ShieldCheck size={19} color="#166534" />{' '}
+              {isLawyer
+                ? `Peer Advocates Directory (${filteredLawyers.length})`
+                : `Verified Advocates (${filteredLawyers.length})`}
+            </h2>
+
+            {filteredLawyers.length === 0 ? (
+              <div className="lr-service-card" style={{ textAlign: 'center', padding: '36px' }}>
+                <p style={{ margin: 0, color: '#55605a' }}>
+                  No matching lawyers found. Try adjusting your search keyword.
+                </p>
+              </div>
+            ) : (
+              <div className="lr-service-grid">
+                {filteredLawyers.map((lawyer) => {
+                  const avatarSrc = lawyer.profilePic || lawyer.profileImage || '';
+                  const initial = (lawyer.name || 'L').trim().charAt(0).toUpperCase();
+                  return (
+                    <article key={lawyer._id} className="lr-service-card">
+                      <div className="lr-service-card-head">
+                        <div className="lr-service-avatar">
+                          {avatarSrc ? <img src={avatarSrc} alt={lawyer.name} /> : initial}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <h3 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 600 }}>
+                            {lawyer.name}
+                          </h3>
+                          <span className="lr-service-spec-chip">
+                            {lawyer.specialization || 'General Practice'}
+                          </span>
+                        </div>
                       </div>
-                    )}
-                    <p>{decryptMessage(msg.message, generateRoomKey(user?._id, selectedChat?._id))}</p>
-                    <span className="time">{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                </div>
-              )
-            ))
-            )}
-            {uploading && (
-              <div className="message-row my-message">
-                <div className="bubble" style={{ opacity: 0.8, fontStyle: 'italic', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <Clock size={13} /> Uploading document...
-                </div>
+
+                      {lawyer.city && (
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            fontSize: '13px',
+                            color: '#55605a'
+                          }}
+                        >
+                          <MapPin size={14} /> {lawyer.city}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        className="lr-service-btn-primary"
+                        onClick={() => sendRequest(lawyer._id)}
+                      >
+                        <UserPlus size={15} /> Connect
+                      </button>
+                    </article>
+                  );
+                })}
               </div>
             )}
-            <div ref={bottomRef} />
-          </div>
+          </section>
+        </div>
 
-          <div className="chat-input-sidebar">
-            <div className="input-actions-sidebar">
-              <button className="attach-btn-sidebar" onClick={() => fileInputRef.current.click()} title="Attach File" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Paperclip size={16} />
+        {selectedChat && (
+          <aside className="lr-service-chat-panel" aria-label="Quick consultation chat">
+            <div className="lr-service-chat-header">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: '15px' }}>{selectedChat.name}</div>
+                <div style={{ fontSize: '11.5px', color: '#4ade80', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Lock size={11} /> End-to-End Encrypted
+                </div>
+              </div>
+
+              <div className="lr-service-chat-actions">
+                <button
+                  type="button"
+                  className="lr-service-icon-btn"
+                  onClick={startAudioCall}
+                  title="Voice Call"
+                  aria-label="Start voice call"
+                >
+                  <Phone size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="lr-service-icon-btn"
+                  onClick={startVideoCall}
+                  title="Video Call"
+                  aria-label="Start video call"
+                >
+                  <Video size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="lr-service-icon-btn"
+                  onClick={() => setSelectedChat(null)}
+                  title="Close chat"
+                  aria-label="Close chat panel"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            <div className="lr-service-messages">
+              {loadingChat ? (
+                <ChatHistorySkeleton count={4} />
+              ) : (
+                chatMessages.map((msg, index) => {
+                  const isMine =
+                    msg.sender === user._id || msg.senderId === user._id;
+                  return (
+                    <div
+                      key={msg._id || index}
+                      className={`lr-service-msg-row ${isMine ? 'is-mine' : 'is-other'}`}
+                    >
+                      <div className="lr-service-bubble">
+                        {msg.fileUrl && (
+                          <div style={{ marginBottom: '6px' }}>
+                            {msg.fileType?.startsWith('image/') ? (
+                              <a href={msg.fileUrl} target="_blank" rel="noopener noreferrer">
+                                <img
+                                  src={msg.fileUrl}
+                                  alt={msg.fileName || 'Attachment'}
+                                  style={{
+                                    maxWidth: '190px',
+                                    maxHeight: '160px',
+                                    borderRadius: '10px',
+                                    display: 'block',
+                                    objectFit: 'cover'
+                                  }}
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                href={msg.fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  background: isMine ? '#f4f8f5' : 'rgba(255,255,255,0.12)',
+                                  color: isMine ? '#0b0f0e' : '#ffffff',
+                                  padding: '6px 10px',
+                                  borderRadius: '10px',
+                                  textDecoration: 'none',
+                                  fontWeight: 600,
+                                  fontSize: '12px'
+                                }}
+                              >
+                                <FileText size={13} /> {msg.fileName || 'Document'}{' '}
+                                <ExternalLink size={11} />
+                              </a>
+                            )}
+                          </div>
+                        )}
+                        <div>
+                          {msg.type === 'call' || (msg.isE2EE === false && msg.isEncrypted === false)
+                            ? msg.message
+                            : decryptMessage(
+                                msg.message,
+                                generateRoomKey(user?._id, selectedChat?._id)
+                              )}
+                        </div>
+                        <span className="lr-service-msg-time">
+                          {new Date(msg.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+
+              {uploading && (
+                <div className="lr-service-msg-row is-mine">
+                  <div className="lr-service-bubble" style={{ fontSize: '12.5px', opacity: 0.85 }}>
+                    <Clock size={12} style={{ verticalAlign: 'middle', marginRight: '5px' }} />
+                    Uploading document... {uploadPercent}%
+                  </div>
+                </div>
+              )}
+              <div ref={bottomRef} />
+            </div>
+
+            <div className="lr-service-composer">
+              <button
+                type="button"
+                className="lr-service-composer-btn"
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach document (max 10 MB)"
+                aria-label="Attach document"
+              >
+                <Paperclip size={15} />
               </button>
-              <input 
+              <input
                 ref={fileInputRef}
-                type="file" 
+                type="file"
                 style={{ display: 'none' }}
                 onChange={handleFileUpload}
               />
-              <button className="attach-btn-sidebar" onClick={() => photoInputRef.current.click()} title="Attach Photo" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <ImageIcon size={16} />
+
+              <button
+                type="button"
+                className="lr-service-composer-btn"
+                onClick={() => photoInputRef.current?.click()}
+                title="Attach photo (max 10 MB)"
+                aria-label="Attach photo"
+              >
+                <ImageIcon size={15} />
               </button>
-              <input 
+              <input
                 ref={photoInputRef}
-                type="file" 
+                type="file"
                 accept="image/*"
                 style={{ display: 'none' }}
                 onChange={handlePhotoUpload}
               />
-            </div>
-            <input 
-              type="text" 
-              placeholder="Type a message..." 
-              value={chatMessage} 
-              onChange={(e) => setChatMessage(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
-            />
-            <button onClick={sendMessage} className="send-btn-sidebar" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Send size={15} />
-            </button>
-          </div>
-        </div>
-      )}
 
-      {incomingCall && (
-        <div className="incoming-call-notification">
-          <div className="incoming-call-content">
-            <p className="incoming-call-text" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {incomingCall.type === 'video' ? <Video size={18} /> : <Phone size={18} />}
-              {incomingCall.fromName} is calling...
-            </p>
-            <div className="incoming-call-actions">
-              <button className="accept-btn-inline" onClick={() => {
-                navigate(`/voice-call?roomId=${incomingCall.roomId}&userName=${user.name}&callType=${incomingCall.type}`);
-                setIncomingCall(null);
-              }} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Check size={14} /> Accept
-              </button>
-              <button className="reject-btn-inline" onClick={() => setIncomingCall(null)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <X size={14} /> Reject
+              <input
+                type="text"
+                placeholder="Write a message..."
+                value={chatMessage}
+                onChange={(e) => setChatMessage(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+                className="lr-service-composer-input"
+              />
+
+              <button
+                type="button"
+                onClick={sendMessage}
+                className="lr-service-composer-btn is-send"
+                aria-label="Send message"
+              >
+                <Send size={14} />
               </button>
             </div>
-          </div>
-        </div>
-      )}
-    </div>
+          </aside>
+        )}
+      </div>
+    </main>
   );
 };
 

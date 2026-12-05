@@ -5,7 +5,10 @@ const IV_LENGTH = 16;
 const ENC_PREFIX = 'ENC:v1:';
 
 const getDataEncryptionKey = () => {
-  const secret = process.env.DATA_ENCRYPTION_KEY || process.env.JWT_SECRET || 'legalreach_fallback_encryption_key';
+  const secret = process.env.DATA_ENCRYPTION_KEY || process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('DATA_ENCRYPTION_KEY or JWT_SECRET environment variable must be configured');
+  }
   return crypto.createHash('sha256').update(secret).digest();
 };
 

@@ -1,8 +1,21 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
-import { Eye, EyeOff, AlertCircle } from 'lucide-react';
-import './Auth.css';
+import {
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Mail,
+  Lock,
+  ShieldCheck,
+  Video,
+  MessageSquare,
+  ArrowRight
+} from 'lucide-react';
+import { API_URL } from '../config/env';
+import { initSocket } from '../utils/socket';
+import { requestNotificationPermission } from '../utils/browserNotifications';
+import '../styles/AuthTheme.css';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -18,13 +31,13 @@ const Login = () => {
     setLoading(true);
 
     try {
-      const res = await axios.post('http://localhost:3000/api/auth/login', { email, password });
-      
-      // Save data
+      const res = await axios.post(`${API_URL}/api/auth/login`, { email, password });
+
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
-      
-      // REDIRECT BASED ON ROLE
+      initSocket(res.data.token);
+      requestNotificationPermission();
+
       if (res.data.user.role === 'admin') {
         navigate('/admin-panel');
       } else if (res.data.user.role === 'lawyer') {
@@ -32,73 +45,134 @@ const Login = () => {
       } else {
         navigate('/user-dashboard');
       }
-      
     } catch (err) {
-      console.error("Login error:", err.response?.data || err.message);
-      setError(err.response?.data?.message || "Invalid credentials. Please verify your email and password.");
+      console.error('Login error:', err.response?.data || err.message);
+      setError(
+        err.response?.data?.message || 'Invalid credentials. Please verify your email and password.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-container">
-      <form onSubmit={handleLogin} className="auth-form">
-        <h2>Login</h2>
-        
-        {error && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#b91c1c',
-            padding: '10px 14px',
-            borderRadius: '6px',
-            fontSize: '13px',
-            textAlign: 'left'
-          }}>
-            <AlertCircle size={16} style={{ flexShrink: 0 }} />
-            <span>{error}</span>
-          </div>
-        )}
+    <main className="lr-auth-page">
+      <div className="lr-auth-split-card">
+        <aside className="lr-auth-aside">
+          <div>
+            <span className="lr-auth-brand-pill">LegalReach Workspace</span>
+            <h2>Welcome back to private counsel.</h2>
+            <p>
+              Sign in to access your encrypted messages, booked consultation slots, and verified
+              legal documents.
+            </p>
 
-        <input 
-          type="email" 
-          placeholder="Email" 
-          value={email} 
-          onChange={(e) => setEmail(e.target.value)} 
-          required 
-        />
-        <div className="password-input-wrapper">
-          <input 
-            type={showPassword ? "text" : "password"} 
-            placeholder="Password" 
-            value={password} 
-            onChange={(e) => setPassword(e.target.value)} 
-            required 
-          />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowPassword(!showPassword)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-          >
-            {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-          </button>
-        </div>
-        <div style={{ textAlign: 'right', marginTop: '-4px', marginBottom: '4px' }}>
-          <Link to="/forgot-password" style={{ fontSize: '13px', color: '#2563eb', textDecoration: 'none', fontWeight: '500' }}>
-            Forgot password?
-          </Link>
-        </div>
-        <button type="submit" disabled={loading} style={{ opacity: loading ? 0.7 : 1 }}>
-          {loading ? 'Logging in...' : 'Login'}
-        </button>
-        <p onClick={() => navigate('/register')}>New here? Register</p>
-      </form>
-    </div>
+            <div className="lr-auth-features">
+              <div className="lr-auth-feat-item">
+                <span className="lr-auth-feat-icon">
+                  <Lock size={15} />
+                </span>
+                <span>End-to-end encrypted real-time chat</span>
+              </div>
+              <div className="lr-auth-feat-item">
+                <span className="lr-auth-feat-icon">
+                  <Video size={15} />
+                </span>
+                <span>Direct peer-to-peer WebRTC calls</span>
+              </div>
+              <div className="lr-auth-feat-item">
+                <span className="lr-auth-feat-icon">
+                  <ShieldCheck size={15} />
+                </span>
+                <span>Bar Council verified advocates</span>
+              </div>
+              <div className="lr-auth-feat-item">
+                <span className="lr-auth-feat-icon">
+                  <MessageSquare size={15} />
+                </span>
+                <span>Organized case vault &amp; appointment logs</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="lr-auth-aside-foot">
+            Protected by JWT authentication and client-side message encryption.
+          </div>
+        </aside>
+
+        <section className="lr-auth-main" aria-label="Sign in form">
+          <h1 className="lr-auth-heading">Sign In</h1>
+          <p className="lr-auth-sub">Enter your LegalReach credentials to continue.</p>
+
+          {error && (
+            <div className="lr-auth-alert is-error" role="alert">
+              <AlertCircle size={16} style={{ flexShrink: 0 }} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="lr-auth-form">
+            <div className="lr-auth-field">
+              <label htmlFor="lr-login-email">Email Address</label>
+              <div className="lr-auth-input-wrap">
+                <Mail size={16} className="lr-auth-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-login-email"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="lr-auth-input has-icon"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="lr-auth-field">
+              <label htmlFor="lr-login-password">Password</label>
+              <div className="lr-auth-input-wrap">
+                <Lock size={16} className="lr-auth-input-icon" aria-hidden="true" />
+                <input
+                  id="lr-login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="lr-auth-input has-icon has-toggle"
+                  required
+                />
+                <button
+                  type="button"
+                  className="lr-auth-eye-btn"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+
+            <div className="lr-auth-row-between">
+              <Link to="/forgot-password" className="lr-auth-link">
+                Forgot password?
+              </Link>
+            </div>
+
+            <button type="submit" disabled={loading} className="lr-auth-submit">
+              <span>{loading ? 'Signing in...' : 'Sign In'}</span>
+              {!loading && <ArrowRight size={16} />}
+            </button>
+          </form>
+
+          <p className="lr-auth-footer-note">
+            New to LegalReach?{' '}
+            <Link to="/signup" className="lr-auth-link">
+              Create an account
+            </Link>
+          </p>
+        </section>
+      </div>
+    </main>
   );
 };
 
