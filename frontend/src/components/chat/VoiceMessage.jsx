@@ -18,9 +18,14 @@ const formatSeconds = (sec = 0) => {
  */
 const VoiceMessage = ({ audioUrl, duration = 0 }) => {
   const audioRef = useRef(null);
+  const durationRef = useRef(duration);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [totalDuration, setTotalDuration] = useState(duration);
+
+  useEffect(() => {
+    durationRef.current = totalDuration;
+  }, [totalDuration]);
 
   useEffect(() => {
     const audio = new Audio(audioUrl);
@@ -28,11 +33,12 @@ const VoiceMessage = ({ audioUrl, duration = 0 }) => {
 
     const onLoaded = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        durationRef.current = audio.duration;
         setTotalDuration(audio.duration);
       }
     };
     const onTimeUpdate = () => {
-      const denom = audio.duration || totalDuration || 1;
+      const denom = audio.duration || durationRef.current || 1;
       setProgress(Math.min(1, audio.currentTime / denom));
     };
     const onEnded = () => {

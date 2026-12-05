@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Phone, Video, ArrowLeft } from 'lucide-react';
-import { useCall } from '../context/CallContext';
+import { useCall } from '../context/useCall';
 
 /**
  * Direct-link wrapper page for /voice-call routes.

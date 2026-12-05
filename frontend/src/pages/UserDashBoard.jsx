@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import {
@@ -21,7 +21,7 @@ import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
 import { DashboardCardsSkeleton } from '../components/Skeleton';
 import { API_URL } from '../config/env';
-import { useCall } from '../context/CallContext';
+import { useCall } from '../context/useCall';
 import '../styles/DashboardTheme.css';
 
 const getStoredUser = () => {
@@ -42,7 +42,7 @@ const UserDashboard = () => {
   const navigate = useNavigate();
   const { startCall } = useCall();
 
-  const user = getStoredUser();
+  const user = useMemo(() => getStoredUser(), []);
   const token = localStorage.getItem('token');
 
   const fetchDashboardData = useCallback(async () => {
@@ -70,7 +70,7 @@ const UserDashboard = () => {
       return;
     }
     fetchDashboardData();
-  }, [token, user?._id, fetchDashboardData, navigate]);
+  }, [token, user, fetchDashboardData, navigate]);
 
   const handleCancelAppointment = async (apptId) => {
     try {

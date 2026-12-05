@@ -56,13 +56,16 @@ const CalendarPicker = ({ id, value, onChange, minDate }) => {
   const [viewMonth, setViewMonth] = useState(initialAnchor.getMonth());
   const wrapRef = useRef(null);
 
-  useEffect(() => {
-    const parsed = parseLocalIso(value);
-    if (parsed) {
-      setViewYear(parsed.getFullYear());
-      setViewMonth(parsed.getMonth());
+  const toggleOpen = () => {
+    if (!open) {
+      const parsed = parseLocalIso(value);
+      if (parsed) {
+        setViewYear(parsed.getFullYear());
+        setViewMonth(parsed.getMonth());
+      }
     }
-  }, [value]);
+    setOpen((prev) => !prev);
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -149,7 +152,7 @@ const CalendarPicker = ({ id, value, onChange, minDate }) => {
         id={id}
         type="button"
         className={`lr-cal-trigger ${open ? 'is-open' : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggleOpen}
         aria-haspopup="dialog"
         aria-expanded={open}
       >

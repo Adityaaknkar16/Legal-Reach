@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { 
   FileText, 
@@ -40,11 +40,7 @@ const CaseDocumentsVault = ({ currentUserId }) => {
 
   const token = localStorage.getItem('token');
 
-  useEffect(() => {
-    fetchDocumentsAndConnections();
-  }, []);
-
-  const fetchDocumentsAndConnections = async () => {
+  const fetchDocumentsAndConnections = useCallback(async () => {
     try {
       setLoading(true);
       const config = { headers: { Authorization: `Bearer ${token}` } };
@@ -62,7 +58,11 @@ const CaseDocumentsVault = ({ currentUserId }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    fetchDocumentsAndConnections();
+  }, [fetchDocumentsAndConnections]);
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -284,7 +284,9 @@ const CaseDocumentsVault = ({ currentUserId }) => {
                 </a>
                 
                 {/* Delete button (only if not from chat and uploaded by current user) */}
-                {!doc.isFromChat && (
+                {!doc.isFromChat &&
+                  (!currentUserId ||
+                    String(doc.uploadedBy?._id || doc.uploadedBy || '') === String(currentUserId)) && (
                   <button 
                     onClick={() => handleDeleteDocument(doc._id, doc.isFromChat)}
                     className="btn-delete-doc"

@@ -40,16 +40,16 @@ const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) 
   if (mobile) {
     return (
       <nav className="lr-mobile-bottom-nav" aria-label="Chat navigation">
-        {navItems.map(({ key, label, Icon, path }) => (
+        {navItems.map((item) => (
           <button
-            key={key}
+            key={item.key}
             type="button"
-            className={`lr-rail-btn ${activeTab === key ? 'is-active' : ''}`}
-            onClick={() => onNavigate(path)}
-            aria-label={label}
-            title={label}
+            className={`lr-rail-btn ${activeTab === item.key ? 'is-active' : ''}`}
+            onClick={() => onNavigate(item.path)}
+            aria-label={item.label}
+            title={item.label}
           >
-            <Icon size={18} />
+            <item.Icon size={18} />
           </button>
         ))}
         <button
@@ -78,16 +78,16 @@ const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) 
       </button>
 
       <div className="lr-rail-group">
-        {navItems.map(({ key, label, Icon, path }) => (
+        {navItems.map((item) => (
           <button
-            key={key}
+            key={item.key}
             type="button"
-            className={`lr-rail-btn ${activeTab === key ? 'is-active' : ''}`}
-            onClick={() => onNavigate(path)}
-            aria-label={label}
-            title={label}
+            className={`lr-rail-btn ${activeTab === item.key ? 'is-active' : ''}`}
+            onClick={() => onNavigate(item.path)}
+            aria-label={item.label}
+            title={item.label}
           >
-            <Icon size={18} />
+            <item.Icon size={18} />
           </button>
         ))}
       </div>

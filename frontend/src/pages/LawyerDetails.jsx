@@ -23,7 +23,7 @@ import {
 import { LawyerDetailsSkeleton } from '../components/Skeleton';
 import CalendarPicker from '../components/common/CalendarPicker';
 import { API_URL } from '../config/env';
-import { useCall } from '../context/CallContext';
+import { useCall } from '../context/useCall';
 import './LawyerDetails.css';
 
 const TIME_SLOTS = [
@@ -55,6 +55,7 @@ const LawyerDetails = () => {
   const [time, setTime] = useState('');
 
   const currentUser = getStoredUser();
+  const currentUserId = currentUser?._id || '';
   const token = localStorage.getItem('token');
   const now = new Date();
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -69,7 +70,7 @@ const LawyerDetails = () => {
       const foundLawyer = list.find((l) => l._id === id) || null;
       setLawyer(foundLawyer);
 
-      if (foundLawyer && token && currentUser?._id !== foundLawyer._id) {
+      if (foundLawyer && token && currentUserId !== foundLawyer._id) {
         axios
           .get(`${API_URL}/api/connect/status/${foundLawyer._id}`, {
             headers: { Authorization: `Bearer ${token}` }
@@ -84,7 +85,7 @@ const LawyerDetails = () => {
     } finally {
       setLoading(false);
     }
-  }, [id, token, currentUser?._id]);
+  }, [id, token, currentUserId]);
 
   useEffect(() => {
     fetchLawyerDetails();
