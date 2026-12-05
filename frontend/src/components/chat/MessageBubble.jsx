@@ -1,5 +1,14 @@
 import React from 'react';
-import { Check, CheckCheck, Calendar, Clock } from 'lucide-react';
+import {
+  Check,
+  CheckCheck,
+  Calendar,
+  Clock,
+  Phone,
+  Video,
+  PhoneMissed
+} from 'lucide-react';
+import { formatCallDuration } from '../../utils/webrtc';
 import VoiceMessage from './VoiceMessage';
 import SummaryCard from './SummaryCard';
 import AttachmentGrid from './AttachmentGrid';
@@ -78,6 +87,39 @@ const MessageBubble = ({
               {appt.status || 'pending'}
             </span>
           )}
+        </div>
+      );
+    }
+
+    if (message.type === 'call') {
+      const status = message.callData?.status || 'completed';
+      const isVideoCall = message.callData?.callType !== 'audio';
+      const isMissedOrDeclined = status === 'missed' || status === 'declined';
+      return (
+        <div
+          className={`lr-bubble lr-call-log-pill ${isMine ? 'is-sent' : 'is-received'} ${
+            isMissedOrDeclined ? 'is-missed' : ''
+          }`}
+        >
+          <span className={`lr-call-log-icon ${isMissedOrDeclined ? 'is-missed' : ''}`}>
+            {isMissedOrDeclined ? (
+              <PhoneMissed size={15} />
+            ) : isVideoCall ? (
+              <Video size={15} />
+            ) : (
+              <Phone size={15} />
+            )}
+          </span>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: '13.5px' }}>
+              {displayText || (isVideoCall ? 'Video call' : 'Voice call')}
+            </div>
+            {message.callData?.duration > 0 && (
+              <div style={{ fontSize: '11.5px', opacity: 0.78 }}>
+                Duration: {formatCallDuration(message.callData.duration)}
+              </div>
+            )}
+          </div>
         </div>
       );
     }

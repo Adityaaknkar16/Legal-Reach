@@ -1,0 +1,249 @@
+import { describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { io as ioc } from 'socket.io-client';
+import { server, io } from '../index.js';
+import User from '../models/user.js';
+import Request from '../models/Request.js';
+import Message from '../models/Message.js';
+import { getConversationId } from '../socket/authz.js';
+
+let mongoServer;
+let baseUrl;
+let clientUser;
+let lawyerUser;
+let strangerUser;
+let clientToken;
+let lawyerToken;
+let strangerToken;
+
+const openSockets = [];
+
+const connectSocket = (token) =>
+  new Promise((resolve, reject) => {
+    const socket = ioc(baseUrl, {
+      auth: token !== undefined ? { token } : undefined,
+      transports: ['websocket'],
+      reconnection: false,
+      forceNew: true
+    });
+    openSockets.push(socket);
+    socket.on('connect', () => resolve(socket));
+    socket.on('connect_error', (err) => reject(err));
+  });
+
+const emitWithAck = (socket, event, payload) =>
+  new Promise((resolve) => {
+    socket.emit(event, payload, (ack) => resolve(ack));
+  });
+
+const waitForEvent = (socket, event, timeoutMs = 4000) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${event}`)), timeoutMs);
+    socket.once(event, (data) => {
+      clearTimeout(timer);
+      resolve(data);
+    });
+  });
+
+describe('LegalReach Socket.io real-time integration', () => {
+  beforeAll(async () => {
+    mongoServer = await MongoMemoryServer.create();
+    await mongoose.connect(mongoServer.getUri());
+
+    await new Promise((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const { port } = server.address();
+    baseUrl = `http://127.0.0.1:${port}`;
+  });
+
+  beforeEach(async () => {
+    while (openSockets.length > 0) {
+      const s = openSockets.pop();
+      if (s.connected) s.disconnect();
+    }
+    await Promise.all([User.deleteMany({}), Request.deleteMany({}), Message.deleteMany({})]);
+
+    clientUser = await User.create({
+      name: 'Alice Client',
+      email: 'alice@example.com',
+      password: 'hashed_password_1',
+      role: 'client',
+      isVerified: true
+    });
+
+    lawyerUser = await User.create({
+      name: 'Advocate Bob',
+      email: 'bob@example.com',
+      password: 'hashed_password_2',
+      role: 'lawyer',
+      isVerified: true,
+      verificationStatus: 'approved'
+    });
+
+    strangerUser = await User.create({
+      name: 'Eve Stranger',
+      email: 'eve@example.com',
+      password: 'hashed_password_3',
+      role: 'client',
+      isVerified: true
+    });
+
+    await Request.create({
+      sender: clientUser._id,
+      receiver: lawyerUser._id,
+      status: 'accepted'
+    });
+
+    clientToken = jwt.sign({ id: clientUser._id.toString() }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    lawyerToken = jwt.sign({ id: lawyerUser._id.toString() }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    strangerToken = jwt.sign({ id: strangerUser._id.toString() }, process.env.JWT_SECRET, { expiresIn: '1h' });
+  });
+
+  afterAll(async () => {
+    while (openSockets.length > 0) {
+      const s = openSockets.pop();
+      if (s.connected) s.disconnect();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => io.close(resolve));
+    if (server.listening) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    await mongoose.disconnect();
+    if (mongoServer) {
+      await mongoServer.stop();
+    }
+  });
+
+  test('GET /health responds with ok status', async () => {
+    const res = await fetch(`${baseUrl}/health`);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.status).toBe('ok');
+  });
+
+  test('rejects unauthenticated socket connections', async () => {
+    await expect(connectSocket(undefined)).rejects.toThrow(/token required/i);
+    await expect(connectSocket('invalid.jwt.token')).rejects.toThrow(/invalid or expired/i);
+  });
+
+  test('delivers message:send to authorized receiver and persists message in MongoDB', async () => {
+    const aliceSocket = await connectSocket(clientToken);
+    const bobSocket = await connectSocket(lawyerToken);
+
+    const incomingPromise = waitForEvent(bobSocket, 'message:new');
+    const ack = await emitWithAck(aliceSocket, 'message:send', {
+      to: lawyerUser._id.toString(),
+      text: 'Hello Advocate Bob',
+      type: 'text',
+      tempId: 'tmp-101'
+    });
+
+    expect(ack.ok).toBe(true);
+    expect(ack.message.text).toBe('Hello Advocate Bob');
+    expect(ack.message.senderId).toBe(clientUser._id.toString());
+    expect(ack.message.tempId).toBe('tmp-101');
+
+    const received = await incomingPromise;
+    expect(received._id).toBe(ack.message._id);
+    expect(received.text).toBe('Hello Advocate Bob');
+
+    const stored = await Message.findById(ack.message._id);
+    expect(stored).not.toBeNull();
+    expect(stored.status).toBe('delivered');
+  });
+
+  test('relays typing indicator between authorized users', async () => {
+    const aliceSocket = await connectSocket(clientToken);
+    const bobSocket = await connectSocket(lawyerToken);
+
+    const typingPromise = waitForEvent(bobSocket, 'typing');
+    const ack = await emitWithAck(aliceSocket, 'typing', {
+      to: lawyerUser._id.toString(),
+      isTyping: true
+    });
+
+    expect(ack.ok).toBe(true);
+    const event = await typingPromise;
+    expect(event).toEqual({
+      from: clientUser._id.toString(),
+      isTyping: true
+    });
+  });
+
+  test('marks unread messages as read and emits message:read receipt to sender', async () => {
+    const aliceSocket = await connectSocket(clientToken);
+    const bobSocket = await connectSocket(lawyerToken);
+
+    const incomingPromise = waitForEvent(bobSocket, 'message:new');
+    const sendAck = await emitWithAck(aliceSocket, 'message:send', {
+      to: lawyerUser._id.toString(),
+      text: 'Please review the agreement',
+      type: 'text'
+    });
+    await incomingPromise;
+
+    const convId = getConversationId(clientUser._id, lawyerUser._id);
+    const readReceiptPromise = waitForEvent(aliceSocket, 'message:read');
+
+    const readAck = await emitWithAck(bobSocket, 'message:read', {
+      conversationId: convId,
+      peerId: clientUser._id.toString()
+    });
+
+    expect(readAck.ok).toBe(true);
+    const receipt = await readReceiptPromise;
+    expect(receipt).toEqual({
+      conversationId: convId,
+      readerId: lawyerUser._id.toString()
+    });
+
+    const updated = await Message.findById(sendAck.message._id);
+    expect(updated.status).toBe('read');
+  });
+
+  test('blocks unauthorized recipient for message:send, typing, and call:invite', async () => {
+    const eveSocket = await connectSocket(strangerToken);
+    const bobSocket = await connectSocket(lawyerToken);
+
+    let bobReceivedUnauthorized = false;
+    bobSocket.on('message:new', () => {
+      bobReceivedUnauthorized = true;
+    });
+    bobSocket.on('typing', () => {
+      bobReceivedUnauthorized = true;
+    });
+    bobSocket.on('call:invite', () => {
+      bobReceivedUnauthorized = true;
+    });
+
+    const msgAck = await emitWithAck(eveSocket, 'message:send', {
+      to: lawyerUser._id.toString(),
+      text: 'Unsolicited spam',
+      type: 'text'
+    });
+    expect(msgAck.ok).toBe(false);
+    expect(msgAck.error).toMatch(/unauthorized recipient/i);
+
+    const typingAck = await emitWithAck(eveSocket, 'typing', {
+      to: lawyerUser._id.toString(),
+      isTyping: true
+    });
+    expect(typingAck.ok).toBe(false);
+    expect(typingAck.error).toMatch(/unauthorized recipient/i);
+
+    const callAck = await emitWithAck(eveSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'video',
+      offer: { type: 'offer', sdp: 'fake-sdp' }
+    });
+    expect(callAck.ok).toBe(false);
+    expect(callAck.error).toMatch(/unauthorized recipient/i);
+
+    await new Promise((r) => setTimeout(r, 150));
+    expect(bobReceivedUnauthorized).toBe(false);
+  });
+});

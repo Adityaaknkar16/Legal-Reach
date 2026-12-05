@@ -1,29 +1,30 @@
 .call-history-container {
   width: 100%;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #0b0f0e;
 }
 
 .call-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 22px;
 }
 
 .call-stat-card {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 18px;
+  background: #f4f8f5;
+  border: 1px solid rgba(11, 15, 14, 0.08);
+  border-radius: 18px;
+  padding: 16px 18px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  gap: 14px;
 }
 
 .stat-icon-box {
-  width: 48px;
-  height: 48px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -31,34 +32,35 @@
 }
 
 .stat-icon-box.blue {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #e8f1ec;
+  color: #0b0f0e;
 }
 
 .stat-icon-box.green {
-  background: #f0fdf4;
-  color: #16a34a;
+  background: #dcfce7;
+  color: #15803d;
 }
 
 .stat-icon-box.purple {
-  background: #faf5ff;
-  color: #9333ea;
+  background: #f0f9cc;
+  color: #365314;
 }
 
 .stat-icon-box.orange {
-  background: #fff7ed;
-  color: #ea580c;
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .call-stat-card h3 {
-  margin: 0 0 2px 0;
+  margin: 0 0 2px;
   font-size: 20px;
-  color: #0f172a;
+  font-weight: 700;
+  color: #0b0f0e;
 }
 
 .call-stat-card p {
   margin: 0;
-  color: #64748b;
+  color: #55605a;
   font-size: 13px;
 }
 
@@ -66,7 +68,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .filter-buttons {
@@ -76,56 +78,48 @@
 }
 
 .filter-btn {
-  background: white;
-  border: 1px solid #cbd5e1;
-  color: #475569;
+  background: #f4f8f5;
+  border: 1px solid rgba(11, 15, 14, 0.08);
+  color: #0b0f0e;
   padding: 8px 16px;
-  border-radius: 20px;
+  border-radius: 9999px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .filter-btn.active {
-  background: #0f172a;
-  color: white;
-  border-color: #0f172a;
-}
-
-.call-loading {
-  text-align: center;
-  padding: 60px;
-  color: #64748b;
-  font-size: 16px;
+  background: #0b0f0e;
+  color: #cff83e;
+  border-color: #0b0f0e;
 }
 
 .call-empty-state {
   text-align: center;
-  background: white;
-  padding: 60px 20px;
-  border-radius: 12px;
-  border: 1px dashed #cbd5e1;
+  background: #f4f8f5;
+  padding: 52px 20px;
+  border-radius: 22px;
+  border: 1px dashed rgba(11, 15, 14, 0.16);
 }
 
 .empty-call-icon {
-  color: #94a3b8;
+  color: #166534;
   margin-bottom: 12px;
 }
 
 .call-empty-state h3 {
-  margin: 0 0 6px 0;
-  color: #1e293b;
+  margin: 0 0 6px;
+  color: #0b0f0e;
   font-size: 18px;
 }
 
 .call-empty-state p {
-  margin: 0;
-  color: #64748b;
+  margin: 0 auto;
+  color: #55605a;
   font-size: 14px;
   max-width: 440px;
-  margin-left: auto;
-  margin-right: auto;
 }
 
 .calls-list {
@@ -135,18 +129,18 @@
 }
 
 .call-item-card {
-  background: white;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
+  background: #f9fbf9;
+  border-radius: 18px;
+  border: 1px solid rgba(11, 15, 14, 0.08);
   padding: 16px 20px;
   display: flex;
   align-items: center;
   gap: 16px;
-  transition: box-shadow 0.2s;
+  transition: box-shadow 150ms ease;
 }
 
 .call-item-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 8px 20px rgba(11, 15, 14, 0.06);
 }
 
 .call-type-indicator {
@@ -160,17 +154,17 @@
 }
 
 .call-type-indicator.video {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #e8f1ec;
+  color: #166534;
 }
 
 .call-type-indicator.audio {
-  background: #f0fdf4;
-  color: #16a34a;
+  background: #f0f9cc;
+  color: #365314;
 }
 
 .call-type-indicator.missed {
-  background: #fef2f2 !important;
+  background: #fee2e2 !important;
   color: #dc2626 !important;
 }
 
@@ -183,12 +177,13 @@
   align-items: center;
   gap: 10px;
   margin-bottom: 4px;
+  flex-wrap: wrap;
 }
 
 .participant-header h4 {
   margin: 0;
-  font-size: 16px;
-  color: #0f172a;
+  font-size: 15.5px;
+  color: #0b0f0e;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -196,19 +191,19 @@
 
 .role-tag {
   font-size: 11px;
-  font-weight: normal;
-  color: #64748b;
-  background: #f1f5f9;
-  padding: 2px 6px;
-  border-radius: 4px;
+  font-weight: 600;
+  color: #55605a;
+  background: #e8f1ec;
+  padding: 2px 8px;
+  border-radius: 9999px;
   text-transform: capitalize;
 }
 
 .call-status-badge {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 12px;
+  padding: 3px 9px;
+  border-radius: 9999px;
   text-transform: uppercase;
 }
 
@@ -218,14 +213,15 @@
 }
 
 .call-status-badge.missed,
+.call-status-badge.declined,
 .call-status-badge.rejected {
   background: #fee2e2;
   color: #b91c1c;
 }
 
 .call-status-badge.ongoing {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .call-meta-details {
@@ -233,12 +229,12 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #64748b;
+  color: #55605a;
   flex-wrap: wrap;
 }
 
 .meta-duration strong {
-  color: #0f172a;
+  color: #0b0f0e;
 }
 
 .call-item-actions {
@@ -248,41 +244,42 @@
 }
 
 .btn-call-again {
-  background: #0f172a;
-  color: white;
+  background: #0b0f0e;
+  color: #ffffff;
   border: none;
-  padding: 8px 14px;
-  border-radius: 6px;
+  padding: 9px 15px;
+  border-radius: 9999px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: background 0.2s;
 }
 
 .btn-call-again:hover {
-  background: #1e293b;
+  background: #cff83e;
+  color: #0b0f0e;
 }
 
 .btn-open-chat {
-  background: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
-  padding: 8px 14px;
-  border-radius: 6px;
+  background: #e8f1ec;
+  color: #0b0f0e;
+  border: none;
+  padding: 9px 15px;
+  border-radius: 9999px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: background 0.2s;
 }
 
 .btn-open-chat:hover {
-  background: #e2e8f0;
+  background: #d7e7de;
 }
 
 @media (max-width: 640px) {
@@ -290,11 +287,14 @@
     flex-direction: column;
     align-items: flex-start;
   }
+
   .call-item-actions {
     width: 100%;
     margin-top: 8px;
   }
-  .btn-call-again, .btn-open-chat {
+
+  .btn-call-again,
+  .btn-open-chat {
     flex: 1;
     justify-content: center;
   }

@@ -3,6 +3,7 @@ import {
   Scale,
   Home,
   Plus,
+  Inbox,
   Calendar,
   MessageSquare,
   FileText,
@@ -18,11 +19,19 @@ import {
  * @param {boolean} [props.mobile=false] - Renders bottom bar layout when true.
  */
 const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) => {
-  const dashboardPath = user?.role === 'lawyer' ? '/lawyer-dashboard' : '/user-dashboard';
+  const isLawyer = user?.role === 'lawyer';
+  const dashboardPath = isLawyer ? '/lawyer-dashboard' : '/user-dashboard';
   const navItems = [
     { key: 'home', label: 'Home', Icon: Home, path: '/' },
-    { key: 'new', label: 'New Consultation', Icon: Plus, path: '/find-lawyers' },
-    { key: 'calendar', label: 'Appointments', Icon: Calendar, path: dashboardPath },
+    isLawyer
+      ? { key: 'new', label: 'Client Desk', Icon: Inbox, path: '/service' }
+      : { key: 'new', label: 'New Consultation', Icon: Plus, path: '/find-lawyers' },
+    {
+      key: 'calendar',
+      label: isLawyer ? 'Practice Workspace' : 'Appointments',
+      Icon: Calendar,
+      path: dashboardPath
+    },
     { key: 'messages', label: 'Messages', Icon: MessageSquare, path: '/chat' }
   ];
 

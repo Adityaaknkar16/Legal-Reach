@@ -1,11 +1,19 @@
-# Environment variables
+# Environment variables & secrets
 .env
 .env.*
 *.env
+**/.env
+**/.env.*
 backend/.env
 backend/.env.*
 frontend/.env
 frontend/.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+!**/.env.example
+!.env.example
 
 # Dependencies
 node_modules/

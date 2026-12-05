@@ -1,5 +1,14 @@
 import 'dotenv/config';
 import express from 'express';
+import { authLimiter } from '../middleware/rateLimiters.js';
+import { validateBody } from '../middleware/validate.js';
+import {
+  registerSchema,
+  loginSchema,
+  verifyOtpSchema,
+  emailOnlySchema,
+  resetPasswordSchema
+} from '../validators/schemas.js';
 import crypto from 'crypto';
 import User from '../models/user.js';
 import jwt from 'jsonwebtoken';
@@ -64,7 +73,7 @@ const sendOTPEmail = async (email, otp, purpose = 'verification') => {
 const tempUsers = new Map();
 
 // Register new user and dispatch OTP via email only (never in HTTP response)
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, validateBody(registerSchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const { name, email, password, role, specialization } = req.body;
@@ -148,7 +157,7 @@ router.post('/register', async (req, res) => {
 });
 
 // Verify registration OTP
-router.post('/verify-otp', async (req, res) => {
+router.post('/verify-otp', authLimiter, validateBody(verifyOtpSchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const { email, otp } = req.body;
@@ -258,7 +267,7 @@ router.post('/verify-otp', async (req, res) => {
 });
 
 // Resend Verification OTP (dispatched via email only, never returned in response)
-router.post('/resend-otp', async (req, res) => {
+router.post('/resend-otp', authLimiter, validateBody(emailOnlySchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const { email } = req.body;
@@ -321,7 +330,7 @@ router.post('/resend-otp', async (req, res) => {
 });
 
 // Login
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const { email, password } = req.body;
@@ -354,13 +363,15 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({ message: "Authentication service is not configured" });
+    }
+
     const token = jwt.sign(
       { id: user._id, role: user.role },
       process.env.JWT_SECRET,
       { expiresIn: "30d" }
     );
-
-    console.log('Login successful:', user.email, '| Role:', user.role);
 
     return res.json({
       token,
@@ -380,7 +391,7 @@ router.post('/login', async (req, res) => {
 });
 
 // Request Password Reset OTP (dispatched via email only, never returned in response)
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', authLimiter, validateBody(emailOnlySchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const { email } = req.body;
@@ -426,7 +437,7 @@ router.post('/forgot-password', async (req, res) => {
 });
 
 // Verify OTP and Reset Password
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', authLimiter, validateBody(resetPasswordSchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const { email, otp, newPassword } = req.body;
@@ -480,7 +491,7 @@ router.post('/reset-password', async (req, res) => {
 // Get logged-in user profile
 router.get('/profile', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber');
+    const user = await User.findById(req.user._id).select('-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber -__v');
     if (!user) return res.status(404).json({ message: "User not found" });
     return res.json(user);
   } catch (err) {
@@ -517,7 +528,7 @@ router.put('/profile', protect, upload.single('profilePic'), async (req, res) =>
     }
 
     await user.save();
-    const updatedUser = await User.findById(user._id).select('-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber');
+    const updatedUser = await User.findById(user._id).select('-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber -__v');
     return res.json({ message: "Profile updated successfully!", user: updatedUser });
   } catch (err) {
     if (req.file && fs.existsSync(req.file.path)) {
@@ -546,7 +557,9 @@ router.get('/lawyers', async (req, res) => {
       query.specialization = specialization;
     }
 
-    const lawyers = await User.find(query).select('-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber');
+    const lawyers = await User.find(query).select(
+      'name email role specialization city phone experience bio profilePic barCouncilRegNumber stateBarCouncil yearOfEnrollment officeAddress isVerified verificationStatus createdAt'
+    );
     return res.json(lawyers);
   } catch (error) {
     console.error('Error fetching lawyers:', error.message);

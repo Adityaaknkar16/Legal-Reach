@@ -43,3 +43,25 @@ const upload = multer({
 });
 
 export default upload;
+
+export const chatUpload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedExt = /jpeg|jpg|png|gif|webp|pdf|doc|docx|webm|mp3|wav|ogg|m4a/i;
+    const extValid = allowedExt.test(path.extname(file.originalname).toLowerCase());
+    const mime = String(file.mimetype || '').toLowerCase();
+    const mimeValid =
+      mime.startsWith('image/') ||
+      mime.startsWith('audio/') ||
+      mime === 'video/webm' ||
+      mime === 'application/pdf' ||
+      mime === 'application/msword' ||
+      mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    if (extValid || mimeValid) {
+      return cb(null, true);
+    }
+    return cb(new Error('Unsupported chat file type. Allowed: images, PDF, DOC/DOCX, audio.'));
+  }
+});

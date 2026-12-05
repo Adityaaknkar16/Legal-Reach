@@ -34,7 +34,8 @@ const userSchema = new mongoose.Schema({
   otp: { type: String, select: false },
   otpExpires: { type: Date, select: false },
   otpAttempts: { type: Number, default: 0, select: false },
-  otpLastSentAt: { type: Date, select: false }
+  otpLastSentAt: { type: Date, select: false },
+  lastSeen: { type: Date, default: null }
 }, {
   timestamps: true,
   toJSON: { getters: true },

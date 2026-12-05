@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Camera, ArrowLeft, CheckCircle2, User, Phone, MapPin, Briefcase, FileText, Building2 } from 'lucide-react';
 import { EditProfileSkeleton } from '../components/Skeleton';
+import { API_URL } from '../config/env';
 import './EditProfile.css';
 
 const EditProfile = () => {
@@ -45,7 +46,7 @@ const EditProfile = () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      const res = await axios.get('http://localhost:3000/api/auth/profile', {
+      const res = await axios.get(`${API_URL}/api/auth/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -118,7 +119,7 @@ const EditProfile = () => {
         data.append('profilePic', selectedFile);
       }
 
-      const res = await axios.put('http://localhost:3000/api/auth/profile', data, {
+      const res = await axios.put(`${API_URL}/api/auth/profile`, data, {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'multipart/form-data'
@@ -127,8 +128,12 @@ const EditProfile = () => {
 
       setSuccess('Profile updated successfully!');
       
-      // Update local storage user cache so headers and dashboards update immediately
-      const currentUser = JSON.parse(localStorage.getItem('user')) || {};
+      let currentUser = {};
+      try {
+        currentUser = JSON.parse(localStorage.getItem('user') || '{}') || {};
+      } catch {
+        currentUser = {};
+      }
       const updatedUser = {
         ...currentUser,
         name: res.data.user.name,
@@ -157,7 +162,13 @@ const EditProfile = () => {
   };
 
   if (loading) {
-    return <EditProfileSkeleton />;
+    return (
+      <div className="lr-profile-page">
+        <div className="edit-profile-container">
+          <EditProfileSkeleton />
+        </div>
+      </div>
+    );
   }
 
   const specializations = [
@@ -175,16 +186,17 @@ const EditProfile = () => {
   ];
 
   return (
-    <div className="edit-profile-container">
-      <div className="edit-profile-card">
+    <main className="lr-profile-page">
+      <div className="edit-profile-container">
         <button type="button" onClick={handleBack} className="back-btn">
           <ArrowLeft size={16} /> Back to Dashboard
         </button>
 
-        <div className="profile-heading">
-          <h2>Edit Profile</h2>
-          <p>Update your personal details, professional bio, and profile picture</p>
-        </div>
+        <div className="edit-profile-card">
+          <div className="profile-heading">
+            <h2>Edit Profile</h2>
+            <p>Update your personal details, professional bio, and profile picture</p>
+          </div>
 
         {error && <div className="profile-alert alert-error">{error}</div>}
         {success && (
@@ -385,6 +397,7 @@ const EditProfile = () => {
         </form>
       </div>
     </div>
+    </main>
   );
 };
 

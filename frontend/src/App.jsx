@@ -1,6 +1,9 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import FooterSection from './components/home/FooterSection';
+import { ToastProvider } from './context/ToastContext';
+import { CallProvider } from './context/CallContext';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -19,11 +22,22 @@ import UserDashboard from './pages/UserDashboard';
 import ForgotPassword from './pages/ForgotPassword';
 import EditProfile from './pages/EditProfile';
 
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+};
+
 const App = () => {
   return (
     <Router>
-      <Navbar />
-      <Routes>
+      <ScrollToTop />
+      <ToastProvider>
+        <CallProvider>
+          <Navbar />
+          <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -42,7 +56,10 @@ const App = () => {
         <Route path="/admin-panel" element={<AdminPanel />} />
         <Route path="/find-lawyers" element={<FindLawyers />} />
         <Route path="/lawyer/:id" element={<LawyerDetails />} />
-      </Routes>
+          </Routes>
+          <FooterSection />
+        </CallProvider>
+      </ToastProvider>
     </Router>
   );
 };

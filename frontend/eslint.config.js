@@ -1,34 +1,30 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { nodePolyfills } from 'vite-plugin-node-polyfills';
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
 
-export default defineConfig({
-  plugins: [
-    // 1. Initialize polyfills FIRST
-    nodePolyfills({
-      globals: {
-        Buffer: true, 
-        global: true,
-        process: true,
-      },
-    }),
-    react(),
-  ],
-  resolve: {
-    alias: {
-      // 2. Explicitly map the paths that are failing during the Rollup build
-      'vite-plugin-node-polyfills/shims/process': 'vite-plugin-node-polyfills/shims/process',
-      'vite-plugin-node-polyfills/shims/buffer': 'vite-plugin-node-polyfills/shims/buffer',
+export default [
+  { ignores: ['dist'] },
+  {
+    files: ['**/*.{js,jsx}'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: globals.browser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        ecmaFeatures: { jsx: true },
+        sourceType: 'module'
+      }
     },
-  },
-  build: {
-    rollupOptions: {
-      // 3. Ensure these are not treated as external modules
-      external: [],
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh
     },
-    commonjsOptions: {
-      // 4. Required for ZegoCloud's internal module structure
-      transformMixedEsModules: true,
-    },
-  },
-});
+    rules: {
+      ...js.configs.recommended.rules,
+      ...reactHooks.configs.recommended.rules,
+      'no-unused-vars': ['warn', { varsIgnorePattern: '^[A-Z_]' }],
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
+    }
+  }
+];

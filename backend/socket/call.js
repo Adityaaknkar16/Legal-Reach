@@ -1,0 +1,133 @@
+import Call from '../models/Call.js';
+import { isUserOnline } from './presence.js';
+import { isValidId, canCommunicate } from './authz.js';
+import { finalizeCallRecord } from './callLogHelper.js';
+
+const activeCalls = new Map();
+
+const clearCallPair = (userA, userB) => {
+  if (userA) activeCalls.delete(String(userA));
+  if (userB) activeCalls.delete(String(userB));
+};
+
+export const handleCallDisconnect = async (io, userId) => {
+  const active = activeCalls.get(String(userId));
+  if (!active) return;
+
+  clearCallPair(userId, active.peerId);
+  io.to(`user:${active.peerId}`).emit('call:end', {
+    from: String(userId),
+    roomId: active.roomId,
+    status: 'completed'
+  });
+  await finalizeCallRecord(io, active.roomId, 'completed').catch(() => {});
+};
+
+export const registerCallHandlers = (io, socket) => {
+  const from = String(socket.userId);
+
+  socket.on('call:invite', async (payload, ack) => {
+    try {
+      const { to, callType = 'video', offer, roomId } = payload || {};
+      if (!isValidId(to) || !offer) {
+        return ack?.({ ok: false, error: 'Recipient and WebRTC offer are required' });
+      }
+      if (!(await canCommunicate(from, to))) {
+        return ack?.({ ok: false, error: 'Unauthorized recipient' });
+      }
+      if (!isUserOnline(to)) {
+        return ack?.({ ok: false, reason: 'offline', error: 'User is offline' });
+      }
+      if (activeCalls.has(to) || activeCalls.has(from)) {
+        return ack?.({ ok: false, reason: 'busy', error: 'User is on another call' });
+      }
+
+      const callRoom = roomId || `call_${from}_${to}_${Date.now()}`;
+      const normalizedType = callType === 'audio' ? 'audio' : 'video';
+      activeCalls.set(from, { peerId: String(to), roomId: callRoom });
+      activeCalls.set(String(to), { peerId: from, roomId: callRoom });
+
+      await Call.create({
+        caller: from,
+        receiver: to,
+        roomId: callRoom,
+        callType: normalizedType,
+        status: 'ongoing',
+        startTime: new Date()
+      });
+
+      io.to(`user:${to}`).emit('call:invite', {
+        from,
+        callerName: socket.user?.name || 'LegalReach User',
+        callType: normalizedType,
+        offer,
+        roomId: callRoom
+      });
+
+      return ack?.({ ok: true, roomId: callRoom });
+    } catch (err) {
+      return ack?.({ ok: false, error: err.message });
+    }
+  });
+
+  socket.on('call:answer', async (payload, ack) => {
+    const { to, answer, roomId } = payload || {};
+    if (!isValidId(to) || !answer || !(await canCommunicate(from, to))) {
+      return ack?.({ ok: false, error: 'Invalid call answer' });
+    }
+    if (roomId) {
+      await Call.findOneAndUpdate(
+        { roomId, status: 'ongoing' },
+        { $set: { startTime: new Date() } }
+      ).catch(() => {});
+    }
+    io.to(`user:${to}`).emit('call:answer', { from, answer, roomId });
+    return ack?.({ ok: true });
+  });
+
+  socket.on('call:ice', async (payload, ack) => {
+    const { to, candidate, roomId } = payload || {};
+    if (!isValidId(to) || !candidate || !(await canCommunicate(from, to))) {
+      return ack?.({ ok: false, error: 'Invalid ICE candidate' });
+    }
+    io.to(`user:${to}`).emit('call:ice', { from, candidate, roomId });
+    return ack?.({ ok: true });
+  });
+
+  socket.on('call:reject', async (payload, ack) => {
+    const { to, roomId, reason = 'declined' } = payload || {};
+    if (!isValidId(to)) return ack?.({ ok: false, error: 'Invalid recipient' });
+    clearCallPair(from, to);
+    const callStatus = reason === 'missed' ? 'missed' : 'declined';
+    await finalizeCallRecord(io, roomId, callStatus).catch(() => {});
+    io.to(`user:${to}`).emit('call:reject', { from, roomId, reason: callStatus });
+    return ack?.({ ok: true });
+  });
+
+  socket.on('call:busy', async (payload, ack) => {
+    const { to, roomId } = payload || {};
+    if (!isValidId(to)) return ack?.({ ok: false, error: 'Invalid recipient' });
+    if (activeCalls.get(String(to))?.roomId === roomId) {
+      activeCalls.delete(String(to));
+    }
+    if (activeCalls.get(from)?.roomId === roomId) {
+      activeCalls.delete(from);
+    }
+    await finalizeCallRecord(io, roomId, 'missed').catch(() => {});
+    io.to(`user:${to}`).emit('call:busy', { from, roomId });
+    return ack?.({ ok: true });
+  });
+
+  socket.on('call:end', async (payload, ack) => {
+    const { to, roomId, status = 'completed' } = payload || {};
+    const peer = to || activeCalls.get(from)?.peerId;
+    const targetRoom = roomId || activeCalls.get(from)?.roomId;
+    clearCallPair(from, peer);
+    const finalStatus = ['completed', 'missed', 'declined'].includes(status) ? status : 'completed';
+    await finalizeCallRecord(io, targetRoom, finalStatus).catch(() => {});
+    if (isValidId(peer)) {
+      io.to(`user:${peer}`).emit('call:end', { from, roomId: targetRoom, status: finalStatus });
+    }
+    return ack?.({ ok: true });
+  });
+};

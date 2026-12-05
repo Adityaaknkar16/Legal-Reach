@@ -15,6 +15,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { VaultSkeleton } from './Skeleton';
+import { API_URL } from '../config/env';
 import './CaseDocumentsVault.css';
 
 const CaseDocumentsVault = ({ currentUserId }) => {
@@ -49,8 +50,8 @@ const CaseDocumentsVault = ({ currentUserId }) => {
       const config = { headers: { Authorization: `Bearer ${token}` } };
 
       const [docsRes, connsRes] = await Promise.all([
-        axios.get('http://localhost:3000/api/documents/my-documents', config),
-        axios.get('http://localhost:3000/api/connect/my-connections', config).catch(() => ({ data: [] }))
+        axios.get(`${API_URL}/api/documents/my-documents`, config),
+        axios.get(`${API_URL}/api/connect/my-connections`, config).catch(() => ({ data: [] }))
       ]);
 
       setDocuments(Array.isArray(docsRes.data) ? docsRes.data : []);
@@ -99,7 +100,7 @@ const CaseDocumentsVault = ({ currentUserId }) => {
       formData.append('sharedWith', uploadForm.sharedWith);
       formData.append('notes', uploadForm.notes);
 
-      await axios.post('http://localhost:3000/api/documents/upload', formData, {
+      await axios.post(`${API_URL}/api/documents/upload`, formData, {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'multipart/form-data'
@@ -132,7 +133,7 @@ const CaseDocumentsVault = ({ currentUserId }) => {
 
     try {
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      await axios.delete(`http://localhost:3000/api/documents/${id}`, config);
+      await axios.delete(`${API_URL}/api/documents/${id}`, config);
       setDocuments(prev => prev.filter(d => d._id !== id));
       setStatusMessage({ type: 'success', text: 'Document removed from vault.' });
       setTimeout(() => setStatusMessage({ type: '', text: '' }), 3000);

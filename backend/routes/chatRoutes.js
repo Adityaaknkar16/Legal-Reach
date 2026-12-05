@@ -1,12 +1,14 @@
 import express from 'express';
 import Message from '../models/Message.js';
 import Request from '../models/Request.js';
+import Appointment from '../models/Appointment.js';
 import User from '../models/user.js';
 import { protect } from '../middleware/authMiddleware.js';
-import upload from '../middleware/upload.js';
+import upload, { chatUpload } from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
 import { generateRoomKey, decryptMessage } from '../utils/cryptoUtils.js';
+import { getConversationId, isValidId } from '../socket/authz.js';
 
 const router = express.Router();
 
@@ -21,6 +23,7 @@ const formatMessageObj = (msg) => {
   }
   return {
     ...obj,
+    conversationId: obj.conversationId || getConversationId(obj.sender, obj.receiver),
     senderId: obj.sender?.toString(),
     text: obj.message,
     type: obj.type || (obj.fileUrl ? 'attachments' : 'text'),
@@ -31,10 +34,10 @@ const formatMessageObj = (msg) => {
 };
 
 // Upload document/photo/voice attachment for chat
-router.post('/upload', protect, upload.single('file'), async (req, res) => {
+router.post('/upload', protect, chatUpload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ message: "No file uploaded" });
+      return res.status(400).json({ message: 'No file uploaded' });
     }
 
     const result = await cloudinary.uploader.upload(req.file.path, {
@@ -49,111 +52,69 @@ router.post('/upload', protect, upload.single('file'), async (req, res) => {
     res.json({
       fileUrl: result.secure_url,
       fileName: req.file.originalname,
-      fileType: req.file.mimetype
+      fileType: req.file.mimetype,
+      size: req.file.size
     });
   } catch (error) {
     if (req.file && fs.existsSync(req.file.path)) {
       fs.unlinkSync(req.file.path);
     }
-    console.error("Chat upload error:", error);
-    res.status(500).json({ message: "Failed to upload file", error: error.message });
+    console.error('Chat upload error:', error);
+    res.status(500).json({ message: 'Failed to upload file', error: error.message });
   }
 });
 
-// Past chats with optional pagination (?page=1&limit=30)
-router.get('/history/:userId', protect, async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const myId = req.user._id || req.user.id;
-    const filter = {
-      $or: [
-        { sender: myId, receiver: userId },
-        { sender: userId, receiver: myId }
-      ]
-    };
-
-    if (req.query.page !== undefined) {
-      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
-      const skip = (page - 1) * limit;
-
-      const [total, rawMessages] = await Promise.all([
-        Message.countDocuments(filter),
-        Message.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)
-      ]);
-
-      const messages = rawMessages.reverse().map(formatMessageObj);
-      return res.json({
-        messages,
-        page,
-        hasMore: skip + rawMessages.length < total,
-        total
-      });
-    }
-
-    const messages = await Message.find(filter).sort({ createdAt: 1 });
-    res.json(messages.map(formatMessageObj));
-  } catch (error) {
-    console.error('Chat history error:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Enriched conversation list (connected lawyers/clients + message history metadata)
+// Enriched conversation list with unread counts and lastSeen
 router.get('/conversations', protect, async (req, res) => {
   try {
     const myId = (req.user._id || req.user.id).toString();
 
-    const [connections, recentMessages] = await Promise.all([
+    const [connections, appointments, recentMessages] = await Promise.all([
       Request.find({
         $or: [{ sender: myId }, { receiver: myId }],
         status: 'accepted'
-      }).populate('sender receiver', 'name email role profilePic specialization'),
+      }).populate('sender receiver', 'name email role profilePic specialization lastSeen'),
+      Appointment.find({
+        $or: [{ client: myId }, { lawyer: myId }],
+        status: { $ne: 'cancelled' }
+      }).populate('client lawyer', 'name email role profilePic specialization lastSeen'),
       Message.find({
         $or: [{ sender: myId }, { receiver: myId }]
       }).sort({ createdAt: -1 })
     ]);
 
     const peerMap = new Map();
-    connections.forEach((conn) => {
-      const peer = conn.sender._id.toString() === myId ? conn.receiver : conn.sender;
-      if (peer?._id) {
-        peerMap.set(peer._id.toString(), {
-          _id: peer._id.toString(),
-          name: peer.name,
-          email: peer.email,
-          role: peer.role,
-          profilePic: peer.profilePic || '',
-          specialization: peer.specialization || '',
-          unreadCount: 0,
-          lastMessage: null
-        });
-      }
-    });
+    const upsertPeer = (peer) => {
+      if (!peer?._id) return;
+      const peerId = peer._id.toString();
+      if (peerId === myId || peerMap.has(peerId)) return;
+      peerMap.set(peerId, {
+        _id: peerId,
+        conversationId: getConversationId(myId, peerId),
+        name: peer.name,
+        email: peer.email,
+        role: peer.role,
+        profilePic: peer.profilePic || '',
+        specialization: peer.specialization || '',
+        lastSeen: peer.lastSeen || null,
+        unreadCount: 0,
+        lastMessage: null
+      });
+    };
+
+    connections.forEach((conn) => upsertPeer(conn.sender._id.toString() === myId ? conn.receiver : conn.sender));
+    appointments.forEach((appt) => upsertPeer(appt.client._id.toString() === myId ? appt.lawyer : appt.client));
 
     const missingIds = new Set();
     recentMessages.forEach((msg) => {
-      const senderId = msg.sender.toString();
-      const receiverId = msg.receiver.toString();
-      const peerId = senderId === myId ? receiverId : senderId;
-      if (!peerMap.has(peerId)) missingIds.add(peerId);
+      const peerId = msg.sender.toString() === myId ? msg.receiver.toString() : msg.sender.toString();
+      if (peerId !== myId && !peerMap.has(peerId)) missingIds.add(peerId);
     });
 
     if (missingIds.size > 0) {
       const extraPeers = await User.find({ _id: { $in: Array.from(missingIds) } })
-        .select('name email role profilePic specialization');
-      extraPeers.forEach((peer) => {
-        peerMap.set(peer._id.toString(), {
-          _id: peer._id.toString(),
-          name: peer.name,
-          email: peer.email,
-          role: peer.role,
-          profilePic: peer.profilePic || '',
-          specialization: peer.specialization || '',
-          unreadCount: 0,
-          lastMessage: null
-        });
-      });
+        .select('name email role profilePic specialization lastSeen');
+      extraPeers.forEach(upsertPeer);
     }
 
     recentMessages.forEach((msg) => {
@@ -198,36 +159,100 @@ router.put('/read/:senderId', protect, async (req, res) => {
   }
 });
 
-// Existing contacts endpoint preserved
-router.get('/contacts', protect, async (req, res) => {
+// Legacy history endpoint preserved for existing callers
+router.get('/history/:userId', protect, async (req, res) => {
   try {
+    const { userId } = req.params;
     const myId = req.user._id || req.user.id;
     const messages = await Message.find({
-      $or: [{ sender: myId }, { receiver: myId }]
-    });
-
-    const contactIds = new Set();
-    messages.forEach(msg => {
-      if (msg.sender.toString() !== myId.toString()) contactIds.add(msg.sender.toString());
-      if (msg.receiver.toString() !== myId.toString()) contactIds.add(msg.receiver.toString());
-    });
-
-    const contacts = await User.find({ _id: { $in: Array.from(contactIds) } }).select('name email role profilePic');
-    res.json(contacts);
+      $or: [
+        { sender: myId, receiver: userId },
+        { sender: userId, receiver: myId }
+      ]
+    }).sort({ createdAt: 1 });
+    res.json(messages.map(formatMessageObj));
   } catch (error) {
-    console.error('Contacts error:', error);
     res.status(500).json({ error: error.message });
   }
 });
 
-// Existing users endpoint preserved
+router.get('/contacts', protect, async (req, res) => {
+  try {
+    const myId = req.user._id || req.user.id;
+    const messages = await Message.find({ $or: [{ sender: myId }, { receiver: myId }] });
+    const contactIds = new Set();
+    messages.forEach((msg) => {
+      if (msg.sender.toString() !== myId.toString()) contactIds.add(msg.sender.toString());
+      if (msg.receiver.toString() !== myId.toString()) contactIds.add(msg.receiver.toString());
+    });
+    const contacts = await User.find({ _id: { $in: Array.from(contactIds) } }).select('name email role profilePic lastSeen');
+    res.json(contacts);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get('/users', protect, async (req, res) => {
   try {
     const myId = req.user._id || req.user.id;
-    const users = await User.find({ _id: { $ne: myId } }).select('name email role profilePic');
+    const users = await User.find({ _id: { $ne: myId } }).select('name email role profilePic lastSeen');
     res.json(users);
   } catch (error) {
-    console.error('Users error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Cursor-paginated conversation history (newest first)
+router.get('/:conversationId', protect, async (req, res) => {
+  try {
+    const myId = (req.user._id || req.user.id).toString();
+    const rawParam = req.params.conversationId;
+    const parts = rawParam.includes('_') ? rawParam.split('_') : [myId, rawParam];
+
+    if (parts.length !== 2 || !isValidId(parts[0]) || !isValidId(parts[1])) {
+      return res.status(400).json({ message: 'Invalid conversationId' });
+    }
+    if (!parts.includes(myId)) {
+      return res.status(403).json({ message: 'Not authorized to view this conversation' });
+    }
+
+    const peerId = parts[0] === myId ? parts[1] : parts[0];
+    const convId = getConversationId(myId, peerId);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
+
+    const filter = {
+      $or: [
+        { conversationId: convId },
+        { sender: myId, receiver: peerId },
+        { sender: peerId, receiver: myId }
+      ]
+    };
+
+    if (req.query.cursor) {
+      const cursorDate = new Date(req.query.cursor);
+      if (Number.isNaN(cursorDate.getTime())) {
+        return res.status(400).json({ message: 'Invalid cursor timestamp' });
+      }
+      filter.createdAt = { $lt: cursorDate };
+    }
+
+    const docs = await Message.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(limit + 1);
+
+    const hasMore = docs.length > limit;
+    const sliced = hasMore ? docs.slice(0, limit) : docs;
+    const nextCursor = hasMore && sliced.length > 0
+      ? sliced[sliced.length - 1].createdAt.toISOString()
+      : null;
+
+    res.json({
+      messages: sliced.map(formatMessageObj),
+      nextCursor,
+      hasMore
+    });
+  } catch (error) {
+    console.error('Cursor history error:', error);
     res.status(500).json({ error: error.message });
   }
 });

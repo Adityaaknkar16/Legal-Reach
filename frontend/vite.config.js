@@ -9,7 +9,7 @@ export default defineConfig({
       globals: {
         Buffer: true,
         global: true,
-        process: true, // This is what ZegoCloud is missing
+        process: true, // Required for simple-peer browser polyfills
       },
     }),
     react(),

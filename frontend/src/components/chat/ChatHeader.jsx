@@ -19,8 +19,24 @@ import {
  * @param {() => void} props.onOpenMedia - Opens shared media filter/modal.
  * @param {() => void} props.onOpenDocs - Opens shared documents/vault.
  * @param {() => void} props.onStartVoiceCall - Initiates audio call.
- * @param {() => void} props.onStartVideoCall - Initiates ZEGOCLOUD video call.
+ * @param {() => void} props.onStartVideoCall - Initiates WebRTC video call.
  */
+const formatLastSeen = (peer) => {
+  if (peer?.online) return 'Online';
+  if (!peer?.lastSeen) return 'Offline';
+  if (typeof peer.lastSeen === 'string' && peer.lastSeen.startsWith('Last seen')) {
+    return peer.lastSeen;
+  }
+  const dt = new Date(peer.lastSeen);
+  if (Number.isNaN(dt.getTime())) return 'Offline';
+  const mins = Math.floor((Date.now() - dt.getTime()) / 60000);
+  if (mins < 1) return 'Last seen just now';
+  if (mins < 60) return `Last seen ${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Last seen ${hrs}h ago`;
+  return `Last seen ${dt.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+};
+
 const ChatHeader = ({
   peer,
   onBack,
@@ -32,7 +48,7 @@ const ChatHeader = ({
   onStartVideoCall
 }) => {
   const initial = (peer?.name || 'U').trim().charAt(0).toUpperCase();
-  const statusLabel = peer?.online ? 'Online' : peer?.lastSeen || 'Offline';
+  const statusLabel = formatLastSeen(peer);
 
   return (
     <header className="lr-chat-header">

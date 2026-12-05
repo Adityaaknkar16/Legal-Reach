@@ -6,8 +6,15 @@ const messageSchema = new mongoose.Schema({
   receiver: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   type: {
     type: String,
-    enum: ['text', 'voice', 'summary', 'attachments', 'appointment'],
+    enum: ['text', 'voice', 'summary', 'attachments', 'appointment', 'call'],
     default: 'text'
+  },
+  callData: {
+    callType: { type: String, enum: ['audio', 'video'] },
+    status: { type: String, enum: ['completed', 'missed', 'declined'] },
+    duration: { type: Number, default: 0 },
+    roomId: { type: String },
+    startedAt: { type: Date }
   },
   message: { type: String, default: '' },
   audioUrl: { type: String, default: null },
@@ -44,5 +51,8 @@ const messageSchema = new mongoose.Schema({
   isE2EE: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
+
+messageSchema.index({ conversationId: 1, createdAt: -1 });
+messageSchema.index({ receiver: 1, status: 1 });
 
 export default mongoose.model('Message', messageSchema);

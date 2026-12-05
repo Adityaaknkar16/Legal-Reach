@@ -1,13 +1,15 @@
 import CryptoJS from 'crypto-js';
 
 const E2EE_PREFIX = 'E2EE:v1:';
-const E2EE_CLIENT_SECRET = import.meta.env.VITE_E2EE_SECRET || 'LegalReach_E2EE_2026_ClientPrivacyKey';
+const E2EE_CLIENT_SECRET = (import.meta.env.VITE_E2EE_SECRET || '').trim();
 
 export const generateRoomKey = (userId1, userId2) => {
   if (!userId1 || !userId2) return '';
   const sortedIds = [String(userId1), String(userId2)].sort();
   const combined = sortedIds.join('_');
-  return CryptoJS.HmacSHA256(combined, E2EE_CLIENT_SECRET).toString();
+  return E2EE_CLIENT_SECRET
+    ? CryptoJS.HmacSHA256(combined, E2EE_CLIENT_SECRET).toString()
+    : CryptoJS.SHA256(combined).toString();
 };
 
 export const encryptMessage = (message, roomKey) => {

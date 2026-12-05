@@ -3,30 +3,27 @@ import User from '../models/user.js';
 
 export const socketAuthMiddleware = async (socket, next) => {
   try {
-    const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1];
-    
-    if (!token) {
-      socket.userId = null;
-      socket.user = null;
-      return next();
+    const token =
+      socket.handshake.auth?.token ||
+      socket.handshake.headers?.authorization?.split(' ')[1];
+
+    if (!token || token === 'null' || token === 'undefined') {
+      return next(new Error('Authentication error: token required'));
     }
-    
+
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password');
-    
+    const user = await User.findById(decoded.id).select(
+      '-password -otp -otpExpires -otpAttempts -otpLastSentAt'
+    );
+
     if (!user) {
-      socket.userId = null;
-      socket.user = null;
-      return next();
+      return next(new Error('Authentication error: user not found'));
     }
-    
+
     socket.userId = user._id.toString();
     socket.user = user;
-    next();
+    return next();
   } catch (error) {
-    // Gracefully handle token expiration or mismatch without crashing socket handshake
-    socket.userId = null;
-    socket.user = null;
-    next();
+    return next(new Error('Authentication error: invalid or expired token'));
   }
 };

@@ -1,6 +1,12 @@
 import 'dotenv/config';
 import nodemailer from 'nodemailer';
 
+const getClientBaseUrl = () =>
+  (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+
+const getSupportEmail = () =>
+  process.env.SUPPORT_EMAIL || process.env.EMAIL_USER || 'support@legalreach.local';
+
 const getTransporter = () => {
   return nodemailer.createTransport({
     service: 'gmail',
@@ -64,7 +70,7 @@ const wrapEmailTemplate = ({ title, content, buttonText, buttonUrl }) => {
 
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 28px 0;" />
         <p style="color: #64748b; font-size: 13px; margin: 0; line-height: 1.5;">
-          This is an automated notification from LegalReach. For support or queries, contact us at legalreach.official@gmail.com.
+          This is an automated notification from LegalReach. For support or queries, contact us at ${getSupportEmail()}.
         </p>
       </div>
 
@@ -101,7 +107,7 @@ export const notifyLawyerNewAppointment = async ({ lawyerEmail, lawyerName, clie
       title: 'New Consultation Booking',
       content,
       buttonText: 'Review in Lawyer Dashboard',
-      buttonUrl: 'http://localhost:5173/lawyer-dashboard'
+      buttonUrl: `${getClientBaseUrl()}/lawyer-dashboard`
     })
   });
 };
@@ -137,7 +143,7 @@ export const notifyClientAppointmentStatus = async ({ clientEmail, clientName, l
       title: isConfirmed ? 'Consultation Confirmed' : 'Consultation Update',
       content,
       buttonText: 'View My Consultations',
-      buttonUrl: 'http://localhost:5173/user-dashboard'
+      buttonUrl: `${getClientBaseUrl()}/user-dashboard`
     })
   });
 };
@@ -159,7 +165,7 @@ export const notifyLawyerConnectionRequest = async ({ lawyerEmail, lawyerName, c
       title: 'New Connection Request',
       content,
       buttonText: 'Accept Connection',
-      buttonUrl: 'http://localhost:5173/lawyer-dashboard'
+      buttonUrl: `${getClientBaseUrl()}/lawyer-dashboard`
     })
   });
 };
@@ -181,7 +187,7 @@ export const notifyClientConnectionAccepted = async ({ clientEmail, clientName, 
       title: 'Connection Accepted',
       content,
       buttonText: 'Open Secure Chat',
-      buttonUrl: `http://localhost:5173/chat?receiverId=${lawyerId}&receiverName=${encodeURIComponent(lawyerName)}`
+      buttonUrl: `${getClientBaseUrl()}/chat?receiverId=${lawyerId}&receiverName=${encodeURIComponent(lawyerName)}`
     })
   });
 };

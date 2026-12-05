@@ -366,6 +366,19 @@
   gap: 12px;
 }
 
+.lr-conn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 .lr-header-peer {
   display: flex;
   align-items: center;
@@ -799,6 +812,44 @@
   background: #dc2626;
 }
 
+.lr-upload-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lr-upload-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--lr-mint-tint);
+  color: var(--lr-black);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.lr-upload-progress-track {
+  height: 5px;
+  width: 100%;
+  background: var(--lr-grey-100);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.lr-upload-progress-fill {
+  height: 100%;
+  background: var(--lr-green);
+  border-radius: 9999px;
+  transition: width 150ms linear;
+}
+
 /* Empty state & Dialog */
 .lr-empty-chat {
   flex: 1;
@@ -824,6 +875,30 @@
 .lr-lightbox-dialog::backdrop {
   background: rgba(11, 15, 14, 0.72);
   backdrop-filter: blur(4px);
+}
+
+.lr-call-log-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 185px;
+}
+
+.lr-call-log-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(63, 191, 106, 0.16);
+  color: #3fbf6a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lr-call-log-icon.is-missed {
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
 }
 
 .lr-mobile-bottom-nav {

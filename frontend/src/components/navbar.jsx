@@ -1,14 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
 import { User, LogOut, Menu, X, ArrowUpRight } from 'lucide-react';
+import { disconnectSocket } from '../utils/socket';
+import { resetChatState } from '../store/chatSlice';
 import './Navbar.css';
+
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    return null;
+  }
+};
 
 const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const dispatch = useDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getStoredUser();
   const token = localStorage.getItem('token');
 
   useEffect(() => {
@@ -16,6 +28,8 @@ const Navbar = () => {
   }, [location.pathname]);
 
   const handleLogout = () => {
+    disconnectSocket();
+    dispatch(resetChatState());
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setMenuOpen(false);
@@ -24,26 +38,28 @@ const Navbar = () => {
 
   const isActive = (path) => location.pathname === path;
 
-  const navItems = [
-    { label: 'Home', path: '/' },
-    { label: 'Find Lawyers', path: '/find-lawyers' },
-    { label: 'Services', path: '/service' }
-  ];
+  const isLawyer = Boolean(token && user?.role === 'lawyer');
+  const navItems = isLawyer
+    ? [
+        { label: 'Home', path: '/' },
+        { label: 'Practice', path: '/lawyer-dashboard' },
+        { label: 'Client Desk', path: '/service' },
+        { label: 'Messages', path: '/chat' },
+        { label: 'Directory', path: '/find-lawyers' },
+        { label: 'About Us', path: '/about' }
+      ]
+    : [
+        { label: 'Home', path: '/' },
+        { label: 'Find Lawyers', path: '/find-lawyers' },
+        { label: 'Services', path: '/service' },
+        ...(token && user?.role === 'client' ? [{ label: 'Dashboard', path: '/user-dashboard' }] : []),
+        ...(token && user?.role === 'admin' ? [{ label: 'Admin', path: '/admin-panel' }] : []),
+        ...(token && user ? [{ label: 'Messages', path: '/chat' }] : []),
+        { label: 'About Us', path: '/about' }
+      ];
 
-  if (token && user?.role === 'lawyer') {
-    navItems.push({ label: 'Dashboard', path: '/lawyer-dashboard' });
-  } else if (token && user?.role === 'client') {
-    navItems.push({ label: 'Dashboard', path: '/user-dashboard' });
-  } else if (token && user?.role === 'admin') {
-    navItems.push({ label: 'Admin', path: '/admin-panel' });
-  }
-
-  if (token && user) {
-    navItems.push({ label: 'Messages', path: '/chat' });
-  }
-
-  navItems.push({ label: 'About Us', path: '/about' });
-
+  const roleBadge =
+    user?.role === 'lawyer' ? 'Advocate' : user?.role === 'admin' ? 'Admin' : null;
   const initial = (user?.name || 'U').trim().charAt(0).toUpperCase();
 
   return (
@@ -82,6 +98,7 @@ const Navbar = () => {
                     <span className="lr-nav-avatar-fallback">{initial}</span>
                   )}
                   <span>{user.name}</span>
+                  {roleBadge && <span className="lr-nav-role-badge">{roleBadge}</span>}
                 </Link>
                 <button type="button" onClick={handleLogout} className="lr-nav-cta is-logout">
                   <LogOut size={14} />
@@ -142,6 +159,7 @@ const Navbar = () => {
                     </span>
                   )}
                   <span>{user.name}</span>
+                  {roleBadge && <span className="lr-nav-role-badge">{roleBadge}</span>}
                 </Link>
                 <button type="button" onClick={handleLogout} className="lr-nav-cta is-logout">
                   <LogOut size={14} />

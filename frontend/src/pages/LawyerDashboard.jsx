@@ -1,128 +1,120 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
-import io from 'socket.io-client';
-import { 
-  Scale, 
-  Settings, 
-  Inbox, 
-  Calendar, 
-  Clock, 
-  Check, 
-  X, 
-  MessageSquare, 
-  Users, 
-  Phone, 
-  AlertCircle, 
-  CheckCircle2, 
-  CalendarCheck 
+import {
+  Scale,
+  Settings,
+  Inbox,
+  Calendar,
+  Clock,
+  Check,
+  X,
+  MessageSquare,
+  Users,
+  Phone,
+  AlertCircle,
+  CheckCircle2,
+  FolderOpen,
+  Video,
+  Mail,
+  Search,
+  ShieldCheck,
+  MapPin,
+  Briefcase,
+  BellRing
 } from 'lucide-react';
+import { API_URL } from '../config/env';
+import { initSocket } from '../utils/socket';
+import { useCall } from '../context/CallContext';
 import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
 import { LawyerDashboardSkeleton } from '../components/Skeleton';
-import './LawyerDashboard.css';
+import '../styles/DashboardTheme.css';
 
-const socket = io("http://localhost:3000", {
-  auth: {
-    token: localStorage.getItem('token') || ''
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    return null;
   }
-});
+};
 
 const LawyerDashboard = () => {
   const [requests, setRequests] = useState([]);
   const [clients, setClients] = useState([]);
   const [appointments, setAppointments] = useState([]);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [apptFilter, setApptFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem('user'));
+  const { startCall } = useCall();
+  const user = getStoredUser();
 
   useEffect(() => {
-    if (user) {
-      socket.emit("join_room", user._id);
-
-      socket.on("incoming_call_notification", (data) => {
-        const accept = window.confirm(`${data.callerName} is calling you (${data.callType}). Accept?`);
-        if (accept) {
-          navigate(`/voice-call?roomId=${data.roomId}&userName=${user.name}&callType=${data.callType}`);
-        }
-      });
-
-      return () => {
-        socket.off("incoming_call_notification");
-      };
+    if (user?.role && user.role !== 'lawyer') {
+      navigate(user.role === 'admin' ? '/admin-panel' : '/user-dashboard', { replace: true });
+      return;
     }
-  }, [user, navigate]);
+    const token = localStorage.getItem('token');
+    if (user && token) {
+      initSocket(token);
+    }
+  }, [user?._id, user?.role, navigate]);
+
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const token = localStorage.getItem('token');
+      if (!token) {
+        navigate('/login');
+        return;
+      }
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+
+      const [reqResponse, clientResponse, apptResponse] = await Promise.all([
+        axios.get(`${API_URL}/api/connect/pending`, config).catch(() => ({ data: [] })),
+        axios.get(`${API_URL}/api/connect/my-connections`, config).catch(() => ({ data: [] })),
+        axios.get(`${API_URL}/api/appointments/my-appointments`, config).catch(() => ({ data: [] }))
+      ]);
+
+      setRequests(Array.isArray(reqResponse.data) ? reqResponse.data : []);
+      setClients(Array.isArray(clientResponse.data) ? clientResponse.data : []);
+      setAppointments(Array.isArray(apptResponse.data) ? apptResponse.data : []);
+    } catch (err) {
+      console.error('Error fetching dashboard:', err);
+      setError(err.response?.data?.message || 'Failed to load dashboard data');
+    } finally {
+      setLoading(false);
+    }
+  }, [navigate]);
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const token = localStorage.getItem('token');
-        if (!token) {
-          navigate('/login');
-          return;
-        }
-        
-        const config = { headers: { Authorization: `Bearer ${token}` } };
-
-        const [reqResponse, clientResponse, apptResponse] = await Promise.all([
-          axios.get('http://localhost:3000/api/connect/pending', config).catch(() => ({ data: [] })),
-          axios.get('http://localhost:3000/api/connect/my-connections', config).catch(() => ({ data: [] })),
-          axios.get('http://localhost:3000/api/appointments/my-appointments', config).catch(() => ({ data: [] }))
-        ]);
-
-        setRequests(reqResponse.data || []);
-        setClients(clientResponse.data || []);
-        setAppointments(apptResponse.data || []);
-        
-        setLoading(false);
-      } catch (error) {
-        console.error("Error fetching dashboard:", error);
-        setError(error.response?.data?.message || "Failed to load dashboard data");
-        setLoading(false);
-      }
-    };
-
     fetchDashboardData();
-  }, [navigate]);
+  }, [fetchDashboardData]);
 
   const handleAccept = async (id) => {
     try {
       setError(null);
       const token = localStorage.getItem('token');
-      const response = await axios.put(`http://localhost:3000/api/connect/accept/${id}`, {}, {
+      await axios.put(
+        `${API_URL}/api/connect/accept/${id}`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setRequests((prev) => prev.filter((req) => req._id !== id));
+      const clientResponse = await axios.get(`${API_URL}/api/connect/my-connections`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      
-      setRequests(requests.filter(req => req._id !== id));
-      
-      const clientResponse = await axios.get('http://localhost:3000/api/connect/my-connections', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setClients(clientResponse.data || []);
-      
-      setSuccess("Request accepted! You can now chat with this client.");
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (error) {
-      console.error("Accept error:", error);
-      setError(error.response?.data?.message || "Failed to accept request");
-    }
-  };
-
-  const handleAppointmentStatus = async (apptId, status) => {
-    try {
-      const token = localStorage.getItem('token');
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      await axios.put(`http://localhost:3000/api/appointments/status/${apptId}`, { status }, config);
-      setAppointments(appointments.map(a => a._id === apptId ? { ...a, status } : a));
-      setSuccess(`Appointment ${status}!`);
-      setTimeout(() => setSuccess(null), 3000);
+      setClients(Array.isArray(clientResponse.data) ? clientResponse.data : []);
+      setSuccess('Request accepted! You can now chat and call with this client.');
+      setTimeout(() => setSuccess(null), 3500);
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to update appointment");
-      setTimeout(() => setError(null), 3000);
+      console.error('Accept error:', err);
+      setError(err.response?.data?.message || 'Failed to accept request');
     }
   };
 
@@ -130,231 +122,620 @@ const LawyerDashboard = () => {
     try {
       setError(null);
       const token = localStorage.getItem('token');
-      await axios.put(`http://localhost:3000/api/connect/reject/${id}`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setRequests(requests.filter(req => req._id !== id));
-      setSuccess("Request rejected.");
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (error) {
-      console.error("Reject error:", error);
-      setError(error.response?.data?.message || "Failed to reject request");
+      await axios.put(
+        `${API_URL}/api/connect/reject/${id}`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setRequests((prev) => prev.filter((req) => req._id !== id));
+      setSuccess('Connection request declined.');
+      setTimeout(() => setSuccess(null), 3500);
+    } catch (err) {
+      console.error('Reject error:', err);
+      setError(err.response?.data?.message || 'Failed to reject request');
     }
   };
 
+  const handleAppointmentStatus = async (apptId, status) => {
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put(
+        `${API_URL}/api/appointments/status/${apptId}`,
+        { status },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status } : a)));
+      setSuccess(`Appointment ${status}!`);
+      setTimeout(() => setSuccess(null), 3500);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to update appointment');
+      setTimeout(() => setError(null), 3500);
+    }
+  };
+
+  const pendingApptCount = useMemo(
+    () => appointments.filter((a) => (a.status || 'pending') === 'pending').length,
+    [appointments]
+  );
+
+  const confirmedApptCount = useMemo(
+    () => appointments.filter((a) => a.status === 'confirmed').length,
+    [appointments]
+  );
+
+  const filteredRequests = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return requests;
+    return requests.filter((req) =>
+      [req.sender?.name, req.sender?.email]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [requests, searchQuery]);
+
+  const filteredAppointments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return appointments.filter((appt) => {
+      const status = appt.status || 'pending';
+      if (apptFilter !== 'all' && status !== apptFilter) return false;
+      if (!q) return true;
+      return [appt.client?.name, appt.client?.email, appt.date, appt.time, appt.client?.phone]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [appointments, searchQuery, apptFilter]);
+
+  const filteredClients = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter((c) =>
+      [c.name, c.email, c.phone].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [clients, searchQuery]);
+
+  const urgentActionCount = requests.length + pendingApptCount;
+
   if (loading) {
-    return <LawyerDashboardSkeleton />;
+    return (
+      <div className="lr-dash-page">
+        <div className="lr-dash-shell">
+          <LawyerDashboardSkeleton />
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="dashboard-container">
-      <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h1 style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Scale size={28} color="#1e3a8a" /> Lawyer Dashboard
-          </h1>
-          <p>Welcome back, Advocate {user?.name}</p>
-        </div>
-        <Link to="/edit-profile" style={{
-          background: '#1e3a8a',
-          color: 'white',
-          padding: '10px 18px',
-          borderRadius: '8px',
-          textDecoration: 'none',
-          fontWeight: '600',
-          fontSize: '14px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px'
-        }}>
-          <Settings size={16} /> Edit Profile & Bio
-        </Link>
-      </div>
+    <main className="lr-dash-page">
+      <div className="lr-dash-shell">
+        <header className="lr-dash-hero">
+          <div>
+            <span className="lr-dash-eyebrow">
+              <Scale size={13} /> Advocate Practice Workspace
+            </span>
+            <h1>Welcome, {user?.name || 'Advocate'}</h1>
+            <p>
+              Approve incoming client requests, confirm scheduled hearings or consultations, and
+              manage confidential case records.
+            </p>
+            <div className="lr-dash-hero-badges">
+              <span
+                className={`lr-dash-hero-chip ${
+                  user?.isVerified || user?.verificationStatus === 'approved' ? 'is-verified' : ''
+                }`}
+              >
+                <ShieldCheck size={13} />
+                {user?.isVerified || user?.verificationStatus === 'approved'
+                  ? 'Bar Verified Advocate'
+                  : 'Advocate Account'}
+              </span>
+              {user?.specialization && (
+                <span className="lr-dash-hero-chip">
+                  <Briefcase size={13} /> {user.specialization}
+                </span>
+              )}
+              {user?.city && (
+                <span className="lr-dash-hero-chip">
+                  <MapPin size={13} /> {user.city}
+                </span>
+              )}
+            </div>
+          </div>
 
-      {error && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '12px 18px',
-          borderRadius: '8px',
-          marginBottom: '20px',
-          fontSize: '14px',
-          fontWeight: '500',
-          backgroundColor: '#fef2f2',
-          border: '1px solid #fecaca',
-          color: '#b91c1c'
-        }}>
-          <AlertCircle size={18} style={{ flexShrink: 0 }} />
-          <span>{error}</span>
-        </div>
-      )}
+          <div className="lr-dash-hero-actions">
+            <Link to="/edit-profile" className="lr-dash-btn-ghost">
+              <Settings size={15} /> Edit Profile &amp; Bio
+            </Link>
+            <Link to="/service" className="lr-dash-btn-ghost">
+              <Users size={15} /> Practice Desk
+            </Link>
+            <Link to="/chat" className="lr-dash-btn-lime">
+              <MessageSquare size={15} /> Open Messages
+            </Link>
+          </div>
+        </header>
 
-      {success && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '12px 18px',
-          borderRadius: '8px',
-          marginBottom: '20px',
-          fontSize: '14px',
-          fontWeight: '500',
-          backgroundColor: '#f0fdf4',
-          border: '1px solid #bbf7d0',
-          color: '#15803d'
-        }}>
-          <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
-          <span>{success}</span>
-        </div>
-      )}
+        <section className="lr-dash-kpis" aria-label="Practice overview metrics">
+          <button
+            type="button"
+            className={`lr-dash-kpi-tile ${urgentActionCount > 0 ? 'is-highlight' : ''}`}
+            onClick={() => {
+              setActiveTab('overview');
+              setApptFilter('pending');
+            }}
+          >
+            <div>
+              <div className="lr-dash-kpi-label">Needs Your Response</div>
+              <div className="lr-dash-kpi-value">{urgentActionCount}</div>
+            </div>
+            <div className="lr-dash-kpi-icon">
+              <BellRing size={20} />
+            </div>
+          </button>
 
-      <div className="section">
-        <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Inbox size={18} color="#2563eb" /> Incoming Connection Requests
-        </h3>
-        {requests.length === 0 ? (
-          <p className="empty-state">No new requests at the moment.</p>
-        ) : (
-          <div className="request-list">
-            {requests.map((req) => (
-              <div key={req._id} className="request-card">
-                <div className="request-info">
-                  <h4>{req.sender?.name || "New Client"}</h4>
-                  <p className="email">{req.sender?.email}</p>
-                </div>
-                <div className="request-actions">
-                  <button 
-                    className="btn-accept"
-                    onClick={() => handleAccept(req._id)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          <button
+            type="button"
+            className="lr-dash-kpi-tile"
+            onClick={() => {
+              setActiveTab('overview');
+              setApptFilter('confirmed');
+            }}
+          >
+            <div>
+              <div className="lr-dash-kpi-label">Confirmed Sessions</div>
+              <div className="lr-dash-kpi-value">{confirmedApptCount}</div>
+            </div>
+            <div className="lr-dash-kpi-icon">
+              <CheckCircle2 size={20} />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="lr-dash-kpi-tile"
+            onClick={() => {
+              setActiveTab('overview');
+              setApptFilter('all');
+            }}
+          >
+            <div>
+              <div className="lr-dash-kpi-label">Total Bookings</div>
+              <div className="lr-dash-kpi-value">{appointments.length}</div>
+            </div>
+            <div className="lr-dash-kpi-icon">
+              <Calendar size={20} />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="lr-dash-kpi-tile"
+            onClick={() => setActiveTab('clients')}
+          >
+            <div>
+              <div className="lr-dash-kpi-label">Connected Clients</div>
+              <div className="lr-dash-kpi-value">{clients.length}</div>
+            </div>
+            <div className="lr-dash-kpi-icon">
+              <Users size={20} />
+            </div>
+          </button>
+        </section>
+
+        {error && (
+          <div role="alert" className="lr-dash-alert is-error">
+            <AlertCircle size={18} style={{ flexShrink: 0 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {success && (
+          <div role="status" className="lr-dash-alert is-success">
+            <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+            <span>{success}</span>
+          </div>
+        )}
+
+        <div className="lr-dash-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'overview'}
+            className={`lr-dash-tab ${activeTab === 'overview' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('overview')}
+          >
+            <Inbox size={15} />
+            <span>Requests &amp; Consultations</span>
+            <span className="lr-dash-tab-badge">{requests.length + appointments.length}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'clients'}
+            className={`lr-dash-tab ${activeTab === 'clients' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('clients')}
+          >
+            <Users size={15} />
+            <span>Connected Clients</span>
+            <span className="lr-dash-tab-badge">{clients.length}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'vault'}
+            className={`lr-dash-tab ${activeTab === 'vault' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('vault')}
+          >
+            <FolderOpen size={15} />
+            <span>Case Documents Vault</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'calls'}
+            className={`lr-dash-tab ${activeTab === 'calls' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('calls')}
+          >
+            <Phone size={15} />
+            <span>Call Logs</span>
+          </button>
+        </div>
+
+        {activeTab === 'overview' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
+            <div className="lr-dash-toolbar">
+              <div className="lr-dash-search-wrap">
+                <Search size={15} className="lr-dash-search-icon" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="lr-dash-search-input"
+                  placeholder="Search clients, dates, or email..."
+                  aria-label="Filter requests and appointments"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              <div className="lr-dash-filter-pills" role="group" aria-label="Filter appointments by status">
+                {[
+                  { key: 'all', label: `All (${appointments.length})` },
+                  { key: 'pending', label: `Pending (${pendingApptCount})` },
+                  { key: 'confirmed', label: `Confirmed (${confirmedApptCount})` },
+                  { key: 'cancelled', label: 'Cancelled' }
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    className={`lr-dash-filter-pill ${apptFilter === f.key ? 'is-active' : ''}`}
+                    onClick={() => setApptFilter(f.key)}
                   >
-                    <Check size={14} /> Accept
+                    {f.label}
                   </button>
-                  <button 
-                    className="btn-reject"
-                    onClick={() => handleReject(req._id)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <X size={14} /> Reject
-                  </button>
+                ))}
+              </div>
+            </div>
+
+            <section aria-labelledby="req-section-heading">
+              <h2
+                id="req-section-heading"
+                style={{
+                  margin: '0 0 14px',
+                  fontSize: '19px',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <Inbox size={19} color="#166534" /> Incoming Connection Requests ({filteredRequests.length})
+              </h2>
+
+              {filteredRequests.length === 0 ? (
+                <div className="lr-dash-empty" style={{ padding: '36px 20px' }}>
+                  <h3>
+                    {searchQuery.trim()
+                      ? 'No matching requests found'
+                      : 'No pending connection requests'}
+                  </h3>
+                  <p>New client consultation requests will appear here for approval.</p>
+                </div>
+              ) : (
+                <div className="lr-dash-grid">
+                  {filteredRequests.map((req) => {
+                    const senderName = req.sender?.name || 'New Client';
+                    const initial = senderName.trim().charAt(0).toUpperCase();
+                    return (
+                      <article key={req._id} className="lr-dash-card">
+                        <div className="lr-dash-card-top">
+                          <div className="lr-dash-peer-row">
+                            <div className="lr-dash-avatar">{initial}</div>
+                            <div style={{ minWidth: 0 }}>
+                              <h3 className="lr-dash-card-title">{senderName}</h3>
+                              <p className="lr-dash-card-sub">{req.sender?.email}</p>
+                            </div>
+                          </div>
+                          <span className="lr-status-badge is-pending">Pending</span>
+                        </div>
+
+                        <div className="lr-dash-card-actions">
+                          <button
+                            type="button"
+                            onClick={() => handleAccept(req._id)}
+                            className="lr-card-btn is-accept"
+                          >
+                            <Check size={14} /> Accept
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReject(req._id)}
+                            className="lr-card-btn is-danger"
+                          >
+                            <X size={14} /> Decline
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section aria-labelledby="appt-section-heading">
+              <h2
+                id="appt-section-heading"
+                style={{
+                  margin: '0 0 14px',
+                  fontSize: '19px',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <Calendar size={19} color="#166534" /> Scheduled Consultations ({filteredAppointments.length})
+              </h2>
+
+              {filteredAppointments.length === 0 ? (
+                <div className="lr-dash-empty" style={{ padding: '36px 20px' }}>
+                  <h3>
+                    {appointments.length === 0
+                      ? 'No consultation appointments booked yet'
+                      : 'No consultations match this filter'}
+                  </h3>
+                  <p>Clients who book time slots on your profile appear here.</p>
+                </div>
+              ) : (
+                <div className="lr-dash-grid">
+                  {filteredAppointments.map((appt) => {
+                    const clientName = appt.client?.name || 'Client';
+                    const initial = clientName.trim().charAt(0).toUpperCase();
+                    const badgeClass =
+                      appt.status === 'confirmed'
+                        ? 'is-confirmed'
+                        : appt.status === 'cancelled'
+                          ? 'is-cancelled'
+                          : 'is-pending';
+
+                    return (
+                      <article key={appt._id} className="lr-dash-card">
+                        <div className="lr-dash-card-top">
+                          <div className="lr-dash-peer-row">
+                            <div className="lr-dash-avatar">{initial}</div>
+                            <div style={{ minWidth: 0 }}>
+                              <h3 className="lr-dash-card-title">{clientName}</h3>
+                              <p className="lr-dash-card-sub">{appt.client?.email}</p>
+                            </div>
+                          </div>
+                          <span className={`lr-status-badge ${badgeClass}`}>
+                            {appt.status || 'pending'}
+                          </span>
+                        </div>
+
+                        <div className="lr-dash-meta-box">
+                          <div className="lr-dash-meta-item">
+                            <Calendar size={14} />
+                            <span>
+                              <strong>Date:</strong> {appt.date}
+                            </span>
+                          </div>
+                          <div className="lr-dash-meta-item">
+                            <Clock size={14} />
+                            <span>
+                              <strong>Slot:</strong> {appt.time}
+                            </span>
+                          </div>
+                          {appt.client?.phone && (
+                            <div className="lr-dash-meta-item">
+                              <Phone size={14} />
+                              <span>
+                                <strong>Phone:</strong> {appt.client.phone}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="lr-dash-card-actions">
+                          {appt.status === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleAppointmentStatus(appt._id, 'confirmed')}
+                                className="lr-card-btn is-accept"
+                              >
+                                <Check size={14} /> Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAppointmentStatus(appt._id, 'cancelled')}
+                                className="lr-card-btn is-danger"
+                              >
+                                <X size={14} /> Decline
+                              </button>
+                            </>
+                          )}
+                          {appt.status === 'confirmed' && appt.client?._id && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(
+                                    `/chat?receiverId=${appt.client._id}&receiverName=${encodeURIComponent(
+                                      clientName
+                                    )}`
+                                  )
+                                }
+                                className="lr-card-btn is-dark"
+                              >
+                                <MessageSquare size={14} /> Message
+                              </button>
+                              <button
+                                type="button"
+                                className="lr-card-btn is-mint"
+                                onClick={() =>
+                                  startCall({
+                                    to: appt.client._id,
+                                    peerName: clientName,
+                                    callType: 'video'
+                                  })
+                                }
+                              >
+                                <Video size={14} /> Video
+                              </button>
+                              <button
+                                type="button"
+                                className="lr-card-btn is-mint"
+                                onClick={() =>
+                                  startCall({
+                                    to: appt.client._id,
+                                    peerName: clientName,
+                                    callType: 'audio'
+                                  })
+                                }
+                              >
+                                <Phone size={14} /> Audio
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'clients' && (
+          <div>
+            {clients.length > 0 && (
+              <div className="lr-dash-toolbar">
+                <div className="lr-dash-search-wrap">
+                  <Search size={15} className="lr-dash-search-icon" aria-hidden="true" />
+                  <input
+                    type="search"
+                    className="lr-dash-search-input"
+                    placeholder="Search connected clients by name or email..."
+                    aria-label="Filter connected clients"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
                 </div>
               </div>
-            ))}
+            )}
+
+            {filteredClients.length === 0 ? (
+              <div className="lr-dash-empty">
+                <div className="lr-dash-empty-circle">
+                  <Users size={24} />
+                </div>
+                <h3>
+                  {clients.length === 0 ? 'No connected clients yet' : 'No matching clients found'}
+                </h3>
+                <p>Accepted client requests appear here with instant chat and WebRTC calling.</p>
+              </div>
+            ) : (
+              <div className="lr-dash-grid">
+                {filteredClients.map((client) => {
+                  const initial = (client.name || 'C').trim().charAt(0).toUpperCase();
+                  return (
+                    <article key={client._id} className="lr-dash-card">
+                      <div className="lr-dash-card-top">
+                        <div className="lr-dash-peer-row">
+                          <div className="lr-dash-avatar">{initial}</div>
+                          <div style={{ minWidth: 0 }}>
+                            <h3 className="lr-dash-card-title">{client.name}</h3>
+                            <p
+                              className="lr-dash-card-sub"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            >
+                              <Mail size={12} /> {client.email}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="lr-status-badge is-confirmed">Connected</span>
+                      </div>
+
+                      <div className="lr-dash-card-actions">
+                        <Link
+                          to={`/chat?receiverId=${client._id}&receiverName=${encodeURIComponent(
+                            client.name
+                          )}`}
+                          className="lr-card-btn is-dark"
+                        >
+                          <MessageSquare size={14} /> Chat
+                        </Link>
+                        <button
+                          type="button"
+                          className="lr-card-btn is-mint"
+                          onClick={() =>
+                            startCall({
+                              to: client._id,
+                              peerName: client.name,
+                              callType: 'video'
+                            })
+                          }
+                        >
+                          <Video size={14} /> Video
+                        </button>
+                        <button
+                          type="button"
+                          className="lr-card-btn is-mint"
+                          onClick={() =>
+                            startCall({
+                              to: client._id,
+                              peerName: client.name,
+                              callType: 'audio'
+                            })
+                          }
+                        >
+                          <Phone size={14} /> Audio
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'vault' && (
+          <div className="lr-dash-panel-card">
+            <CaseDocumentsVault currentUserId={user?._id} />
+          </div>
+        )}
+
+        {activeTab === 'calls' && (
+          <div className="lr-dash-panel-card">
+            <CallHistory currentUserId={user?._id} />
           </div>
         )}
       </div>
-
-      <div className="section">
-        <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Calendar size={18} color="#2563eb" /> Scheduled Consultations ({appointments.length})
-        </h3>
-        {appointments.length === 0 ? (
-          <p className="empty-state">No consultation appointments booked yet.</p>
-        ) : (
-          <div className="request-list">
-            {appointments.map((appt) => (
-              <div key={appt._id} className="request-card" style={{ borderLeft: appt.status === 'confirmed' ? '4px solid #16a34a' : (appt.status === 'cancelled' ? '4px solid #dc2626' : '4px solid #f59e0b') }}>
-                <div className="request-info">
-                  <h4>Client: {appt.client?.name || "Client"}</h4>
-                  <p className="email">Email: {appt.client?.email} | Phone: {appt.client?.phone || 'Not provided'}</p>
-                  <p style={{ margin: '6px 0', fontSize: '13px', color: '#1e3a8a', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Calendar size={14} /> {appt.date} &nbsp;|&nbsp; <Clock size={14} /> {appt.time}
-                  </p>
-                  <span style={{ 
-                    fontSize: '11px', 
-                    padding: '2px 8px', 
-                    borderRadius: '10px', 
-                    fontWeight: 'bold',
-                    backgroundColor: appt.status === 'confirmed' ? '#dcfce7' : (appt.status === 'cancelled' ? '#fee2e2' : '#fef3c7'),
-                    color: appt.status === 'confirmed' ? '#15803d' : (appt.status === 'cancelled' ? '#b91c1c' : '#b45309')
-                  }}>
-                    {appt.status.toUpperCase()}
-                  </span>
-                </div>
-                <div className="request-actions">
-                  {appt.status === 'pending' && (
-                    <>
-                      <button 
-                        className="btn-accept"
-                        onClick={() => handleAppointmentStatus(appt._id, 'confirmed')}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                      >
-                        <Check size={14} /> Confirm
-                      </button>
-                      <button 
-                        className="btn-reject"
-                        onClick={() => handleAppointmentStatus(appt._id, 'cancelled')}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                      >
-                        <X size={14} /> Decline
-                      </button>
-                    </>
-                  )}
-                  {appt.status === 'confirmed' && (
-                    <button 
-                      className="btn-chat"
-                      onClick={() => navigate(`/chat?receiverId=${appt.client?._id}&receiverName=${appt.client?.name}`)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <MessageSquare size={14} /> Message Client
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="section">
-        <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Users size={18} color="#2563eb" /> My Connected Clients
-        </h3>
-        {clients.length === 0 ? (
-          <p className="empty-state">You haven't accepted any clients yet.</p>
-        ) : (
-          <div className="client-list">
-            {clients.map((client) => (
-              <div key={client._id} className="client-card">
-                <div className="client-avatar">
-                  {client.name?.charAt(0).toUpperCase()}
-                </div>
-                <div className="client-info">
-                  <h4>{client.name}</h4>
-                  <p className="email">{client.email}</p>
-                </div>
-                <button 
-                  className="btn-chat"
-                  onClick={() => navigate(`/chat?receiverId=${client._id}&receiverName=${client.name}`)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <MessageSquare size={14} /> Chat Now
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="section" style={{ background: 'white', padding: '24px', borderRadius: '12px', marginTop: '24px' }}>
-        <CaseDocumentsVault currentUserId={user?._id} />
-      </div>
-
-      <div className="section" style={{ background: 'white', padding: '24px', borderRadius: '12px', marginTop: '24px' }}>
-        <h3 style={{ margin: '0 0 16px 0', color: '#0f172a', fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Phone size={20} color="#2563eb" /> Consultation Call Logs & Activity
-        </h3>
-        <CallHistory currentUserId={user?._id} />
-      </div>
-
-      <button className="btn-logout" onClick={() => {
-        localStorage.clear();
-        navigate('/login');
-      }}>
-        Logout
-      </button>
-    </div>
+    </main>
   );
 };
 

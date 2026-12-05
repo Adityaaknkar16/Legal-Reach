@@ -1,0 +1,212 @@
+.lr-cal-wrap {
+  position: relative;
+  width: 100%;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.lr-cal-trigger {
+  width: 100%;
+  background: #f4f8f5;
+  border: 1px solid rgba(11, 15, 14, 0.1);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0b0f0e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.lr-cal-trigger:hover {
+  background: #edf4ef;
+  border-color: rgba(11, 15, 14, 0.2);
+}
+
+.lr-cal-trigger.is-open,
+.lr-cal-trigger:focus-visible {
+  outline: none;
+  background: #ffffff;
+  border-color: #0b0f0e;
+  box-shadow: 0 0 0 3px rgba(63, 191, 106, 0.18);
+}
+
+.lr-cal-trigger-placeholder {
+  color: #7b8781;
+  font-weight: 400;
+}
+
+.lr-cal-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid rgba(11, 15, 14, 0.1);
+  border-radius: 22px;
+  padding: 16px;
+  box-shadow: 0 20px 48px rgba(11, 15, 14, 0.16);
+  animation: lrCalPopIn 140ms ease-out;
+}
+
+@keyframes lrCalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lr-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.lr-cal-month-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0b0f0e;
+  letter-spacing: -0.01em;
+}
+
+.lr-cal-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lr-cal-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(11, 15, 14, 0.08);
+  background: #f4f8f5;
+  color: #0b0f0e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.lr-cal-nav-btn:hover:not(:disabled) {
+  background: #cff83e;
+  transform: scale(1.05);
+}
+
+.lr-cal-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.lr-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+.lr-cal-weekday {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #7b8781;
+  padding: 4px 0;
+}
+
+.lr-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.lr-cal-day {
+  position: relative;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0b0f0e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease, transform 130ms ease;
+}
+
+.lr-cal-day:hover:not(:disabled):not(.is-selected) {
+  background: #e8f1ec;
+}
+
+.lr-cal-day.is-outside {
+  color: #a5b0aa;
+}
+
+.lr-cal-day.is-today:not(.is-selected) {
+  border-color: #3fbf6a;
+  color: #166534;
+  font-weight: 700;
+}
+
+.lr-cal-day.is-selected {
+  background: #0b0f0e;
+  color: #cff83e;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(11, 15, 14, 0.22);
+}
+
+.lr-cal-day:disabled {
+  color: #c7d0cb;
+  cursor: not-allowed;
+}
+
+.lr-cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(11, 15, 14, 0.08);
+}
+
+.lr-cal-foot-btn {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #55605a;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.lr-cal-foot-btn:hover {
+  background: #f4f8f5;
+  color: #0b0f0e;
+}
+
+.lr-cal-foot-btn.is-accent {
+  background: #e8f1ec;
+  color: #166534;
+}
+
+.lr-cal-foot-btn.is-accent:hover {
+  background: #cff83e;
+  color: #0b0f0e;
+}

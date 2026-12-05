@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, AlertCircle, CheckCircle2 } from 'lucide-react';
-import './Auth.css';
+import { useNavigate, Link } from 'react-router-dom';
+import { Eye, EyeOff, AlertCircle, CheckCircle2, User, Mail, Lock, ArrowRight } from 'lucide-react';
+import { API_URL } from '../config/env';
+import '../styles/AuthTheme.css';
 
 const Register = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -16,7 +17,7 @@ const Register = () => {
     role: 'client',
     specialization: ''
   });
-  
+
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -32,102 +33,141 @@ const Register = () => {
     const cleanEmail = formData.email.trim().toLowerCase();
 
     try {
-      await axios.post('http://localhost:3000/api/auth/register', {
+      await axios.post(`${API_URL}/api/auth/register`, {
         ...formData,
         name: formData.name.trim(),
         email: cleanEmail
       });
-      setSuccess("Registration successful! OTP sent to your email.");
+      setSuccess('Registration successful! OTP sent to your email.');
       setTimeout(() => {
         navigate('/verify-otp', { state: { email: cleanEmail } });
       }, 1500);
     } catch (err) {
-      setError(err.response?.data?.message || "Error registering. User might already exist.");
+      setError(err.response?.data?.message || 'Error registering. User might already exist.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-container">
-      <form onSubmit={handleRegister} className="auth-form">
-        <h2>Create Account</h2>
+    <main className="lr-auth-page">
+      <div className="lr-auth-single-card">
+        <h1 className="lr-auth-heading">Create Account</h1>
+        <p className="lr-auth-sub">Register to receive your email verification OTP.</p>
 
         {error && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#b91c1c',
-            padding: '10px 14px',
-            borderRadius: '6px',
-            fontSize: '13px',
-            textAlign: 'left'
-          }}>
+          <div className="lr-auth-alert is-error" role="alert">
             <AlertCircle size={16} style={{ flexShrink: 0 }} />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            color: '#15803d',
-            padding: '10px 14px',
-            borderRadius: '6px',
-            fontSize: '13px',
-            textAlign: 'left'
-          }}>
+          <div className="lr-auth-alert is-success" role="status">
             <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
             <span>{success}</span>
           </div>
         )}
 
-        <input name="name" type="text" placeholder="Full Name" onChange={handleChange} required />
-        <input name="email" type="email" placeholder="Email Address" onChange={handleChange} required />
-        <div className="password-input-wrapper">
-          <input 
-            name="password" 
-            type={showPassword ? "text" : "password"} 
-            placeholder="Password" 
-            onChange={handleChange} 
-            required 
-          />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowPassword(!showPassword)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-          >
-            {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+        <form onSubmit={handleRegister} className="lr-auth-form">
+          <div className="lr-auth-field">
+            <label htmlFor="lr-reg-name">Full Name</label>
+            <div className="lr-auth-input-wrap">
+              <User size={16} className="lr-auth-input-icon" aria-hidden="true" />
+              <input
+                id="lr-reg-name"
+                name="name"
+                type="text"
+                placeholder="Full Name"
+                onChange={handleChange}
+                className="lr-auth-input has-icon"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="lr-auth-field">
+            <label htmlFor="lr-reg-email">Email Address</label>
+            <div className="lr-auth-input-wrap">
+              <Mail size={16} className="lr-auth-input-icon" aria-hidden="true" />
+              <input
+                id="lr-reg-email"
+                name="email"
+                type="email"
+                placeholder="Email Address"
+                onChange={handleChange}
+                className="lr-auth-input has-icon"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="lr-auth-field">
+            <label htmlFor="lr-reg-password">Password</label>
+            <div className="lr-auth-input-wrap">
+              <Lock size={16} className="lr-auth-input-icon" aria-hidden="true" />
+              <input
+                id="lr-reg-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Password"
+                onChange={handleChange}
+                className="lr-auth-input has-icon has-toggle"
+                required
+              />
+              <button
+                type="button"
+                className="lr-auth-eye-btn"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="lr-auth-field">
+            <label htmlFor="lr-reg-role">Account Role</label>
+            <select
+              id="lr-reg-role"
+              name="role"
+              value={formData.role}
+              onChange={handleChange}
+              className="lr-auth-select"
+            >
+              <option value="client">I am a Client</option>
+              <option value="lawyer">I am a Lawyer</option>
+            </select>
+          </div>
+
+          {formData.role === 'lawyer' && (
+            <div className="lr-auth-field">
+              <label htmlFor="lr-reg-spec">Specialization</label>
+              <input
+                id="lr-reg-spec"
+                name="specialization"
+                type="text"
+                placeholder="Specialization (e.g. Criminal, Family)"
+                onChange={handleChange}
+                className="lr-auth-input"
+              />
+            </div>
+          )}
+
+          <button type="submit" disabled={loading} className="lr-auth-submit">
+            <span>{loading ? 'Creating Account...' : 'Register'}</span>
+            {!loading && <ArrowRight size={16} />}
           </button>
-        </div>
-        
-        <select name="role" onChange={handleChange}>
-          <option value="client">I am a Client</option>
-          <option value="lawyer">I am a Lawyer</option>
-        </select>
+        </form>
 
-        {formData.role === 'lawyer' && (
-          <input name="specialization" type="text" placeholder="Specialization (e.g. Criminal, Family)" onChange={handleChange} />
-        )}
-
-        <button type="submit" disabled={loading} style={{ opacity: loading ? 0.7 : 1 }}>
-          {loading ? 'Creating Account...' : 'Register'}
-        </button>
-        
-        <p onClick={() => navigate('/login')} style={{cursor: 'pointer'}}>
-          Already have an account? Login
+        <p className="lr-auth-footer-note">
+          Already have an account?{' '}
+          <Link to="/login" className="lr-auth-link">
+            Sign in
+          </Link>
         </p>
-        
-      </form>
-    </div>
+      </div>
+    </main>
   );
 };
 
