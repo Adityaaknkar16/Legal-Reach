@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search,
@@ -29,6 +29,7 @@ const SPECIALIZATIONS = [
   'Labor & Employment Law',
   'Tax Law',
   'Intellectual Property Law',
+  'Cyber Law',
   'Constitutional Law'
 ];
 
@@ -46,27 +47,74 @@ const parseExperienceYears = (val) => {
   return Number.isNaN(num) ? 0 : num;
 };
 
+const PAGE_CHUNK_SIZE = 12;
+
 const FindLawyers = () => {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchInputRef = useRef(null);
+  const sentinelRef = useRef(null);
+
   const [lawyers, setLawyers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_CHUNK_SIZE);
   const [fetchError, setFetchError] = useState('');
+
   const [searchName, setSearchName] = useState(
-    location.state?.searchName || location.state?.query || ''
+    () => searchParams.get('q') || location.state?.searchName || location.state?.query || ''
   );
-  const [searchCity, setSearchCity] = useState(location.state?.searchCity || '');
+  const [searchCity, setSearchCity] = useState(
+    () => searchParams.get('city') || location.state?.searchCity || ''
+  );
+  const [debouncedName, setDebouncedName] = useState(searchName);
+  const [debouncedCity, setDebouncedCity] = useState(searchCity);
   const [selectedSpecialization, setSelectedSpecialization] = useState(
-    location.state?.filterSpecialization || ''
+    () => searchParams.get('specialization') || location.state?.filterSpecialization || ''
   );
-  const [sortBy, setSortBy] = useState('recommended');
+  const [sortBy, setSortBy] = useState(() => searchParams.get('sort') || 'recommended');
+
+  useEffect(() => {
+    if (searchParams.get('focusSearch') === '1') {
+      searchInputRef.current?.focus();
+    }
+  }, [searchParams]);
+
+  // 300ms debounce on typed keyword & city filters
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedName(searchName);
+      setDebouncedCity(searchCity);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchName, searchCity]);
+
+  // Sync active filters to URL query parameters
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (debouncedName.trim()) next.set('q', debouncedName.trim());
+    if (debouncedCity.trim()) next.set('city', debouncedCity.trim());
+    if (selectedSpecialization && selectedSpecialization !== 'All Specializations') {
+      next.set('specialization', selectedSpecialization);
+    }
+    if (sortBy && sortBy !== 'recommended') {
+      next.set('sort', sortBy);
+    }
+    setSearchParams(next, { replace: true });
+    setVisibleCount(PAGE_CHUNK_SIZE);
+  }, [debouncedName, debouncedCity, selectedSpecialization, sortBy, setSearchParams]);
 
   useEffect(() => {
     if (!location.state) return;
     if (location.state.searchName !== undefined || location.state.query !== undefined) {
-      setSearchName(location.state.searchName || location.state.query || '');
+      const nextQ = location.state.searchName || location.state.query || '';
+      setSearchName(nextQ);
+      setDebouncedName(nextQ);
     }
     if (location.state.searchCity !== undefined) {
-      setSearchCity(location.state.searchCity || '');
+      const nextC = location.state.searchCity || '';
+      setSearchCity(nextC);
+      setDebouncedCity(nextC);
     }
     if (location.state.filterSpecialization !== undefined) {
       setSelectedSpecialization(location.state.filterSpecialization || '');
@@ -98,19 +146,23 @@ const FindLawyers = () => {
   const clearAllFilters = () => {
     setSearchName('');
     setSearchCity('');
+    setDebouncedName('');
+    setDebouncedCity('');
     setSelectedSpecialization('');
     setSortBy('recommended');
   };
 
   const hasActiveFilters = Boolean(
-    searchName.trim() ||
+    debouncedName.trim() ||
+      debouncedCity.trim() ||
+      searchName.trim() ||
       searchCity.trim() ||
       (selectedSpecialization && selectedSpecialization !== 'All Specializations')
   );
 
   const filteredLawyers = useMemo(() => {
-    const q = searchName.trim().toLowerCase();
-    const cityQ = searchCity.trim().toLowerCase();
+    const q = debouncedName.trim().toLowerCase();
+    const cityQ = debouncedCity.trim().toLowerCase();
 
     const list = lawyers.filter((lawyer) => {
       const nameStr = (lawyer.name || '').toLowerCase();
@@ -134,7 +186,33 @@ const FindLawyers = () => {
       return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     }
     return list;
-  }, [lawyers, searchName, searchCity, selectedSpecialization, sortBy]);
+  }, [lawyers, debouncedName, debouncedCity, selectedSpecialization, sortBy]);
+
+  const displayedLawyers = useMemo(
+    () => filteredLawyers.slice(0, visibleCount),
+    [filteredLawyers, visibleCount]
+  );
+  const hasMoreResults = visibleCount < filteredLawyers.length;
+
+  useEffect(() => {
+    const target = sentinelRef.current;
+    if (!target || !hasMoreResults || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingMore) {
+          setLoadingMore(true);
+          window.setTimeout(() => {
+            setVisibleCount((prev) => prev + PAGE_CHUNK_SIZE);
+            setLoadingMore(false);
+          }, 180);
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMoreResults, loadingMore]);
 
   return (
     <main className="lr-find-page">
@@ -190,9 +268,11 @@ const FindLawyers = () => {
               <div className="lr-input-with-icon">
                 <Search size={16} className="lr-input-icon" aria-hidden="true" />
                 <input
+                  ref={searchInputRef}
                   id="lr-filter-name"
+                  data-shortcut-search="true"
                   type="text"
-                  placeholder="Enter name or specialty..."
+                  placeholder="Enter name or specialty... (Ctrl+K)"
                   value={searchName}
                   onChange={(e) => setSearchName(e.target.value)}
                   className="lr-find-input"
@@ -252,9 +332,10 @@ const FindLawyers = () => {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="lr-clear-filters-btn"
+              className="lr-clear-filters-btn lr-tap-target"
+              disabled={!hasActiveFilters && sortBy === 'recommended'}
             >
-              Clear Filters
+              Clear all
             </button>
           </aside>
 
@@ -264,6 +345,11 @@ const FindLawyers = () => {
                 <span className="lr-count-pill">{filteredLawyers.length}</span>
                 <span>{filteredLawyers.length === 1 ? 'Lawyer Found' : 'Lawyers Found'}</span>
               </h2>
+              {hasActiveFilters && (
+                <button type="button" onClick={clearAllFilters} className="lr-reset-link lr-tap-target">
+                  Clear all
+                </button>
+              )}
             </div>
 
             {hasActiveFilters && (
@@ -273,7 +359,11 @@ const FindLawyers = () => {
                     Query: {searchName}
                     <button
                       type="button"
-                      onClick={() => setSearchName('')}
+                      className="lr-chip-remove"
+                      onClick={() => {
+                        setSearchName('');
+                        setDebouncedName('');
+                      }}
                       aria-label="Remove query filter"
                     >
                       <X size={13} />
@@ -285,7 +375,11 @@ const FindLawyers = () => {
                     City: {searchCity}
                     <button
                       type="button"
-                      onClick={() => setSearchCity('')}
+                      className="lr-chip-remove"
+                      onClick={() => {
+                        setSearchCity('');
+                        setDebouncedCity('');
+                      }}
                       aria-label="Remove city filter"
                     >
                       <X size={13} />
@@ -297,6 +391,7 @@ const FindLawyers = () => {
                     {selectedSpecialization}
                     <button
                       type="button"
+                      className="lr-chip-remove"
                       onClick={() => setSelectedSpecialization('')}
                       aria-label="Remove specialization filter"
                     >
@@ -338,23 +433,36 @@ const FindLawyers = () => {
                     : 'Try clearing a filter, broadening your city, or switching to All Specializations.'}
                 </p>
                 <div className="lr-empty-actions">
+                  {searchCity.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchCity('');
+                        setDebouncedCity('');
+                      }}
+                      className="lr-empty-btn-primary lr-tap-target"
+                    >
+                      Show all cities instead
+                    </button>
+                  )}
                   {hasActiveFilters && (
                     <button
                       type="button"
                       onClick={clearAllFilters}
-                      className="lr-empty-btn-primary"
+                      className="lr-empty-btn-primary lr-tap-target"
                     >
-                      Reset All Filters
+                      Clear all
                     </button>
                   )}
-                  <Link to="/lawyer-register" className="lr-empty-btn-secondary">
+                  <Link to="/lawyer-register" className="lr-empty-btn-secondary lr-tap-target">
                     Register as an Advocate
                   </Link>
                 </div>
               </div>
             ) : (
-              <div className="lr-results-grid">
-                {filteredLawyers.map((lawyer) => {
+              <>
+                <div className="lr-results-grid">
+                  {displayedLawyers.map((lawyer) => {
                   const avatarSrc = lawyer.profilePic || lawyer.profileImage || '';
                   const initial = (lawyer.name || 'L').trim().charAt(0).toUpperCase();
                   const expLabel =
@@ -424,13 +532,29 @@ const FindLawyers = () => {
                           : 'Available for confidential consultation, case document review, and live WebRTC sessions.'}
                       </p>
 
-                      <Link to={`/lawyer/${lawyer._id}`} className="lr-advocate-cta">
+                      <Link to={`/lawyer/${lawyer._id}`} className="lr-advocate-cta lr-tap-target">
                         View Full Profile <ArrowRight size={15} />
                       </Link>
                     </article>
                   );
                 })}
-              </div>
+                </div>
+                {hasMoreResults && (
+                  <div ref={sentinelRef} className="lr-find-loading-row" role="status">
+                    {loadingMore ? (
+                      <span>Loading more advocates...</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="lr-empty-btn-secondary lr-tap-target"
+                        onClick={() => setVisibleCount((prev) => prev + PAGE_CHUNK_SIZE)}
+                      >
+                        Load more ({filteredLawyers.length - displayedLawyers.length} remaining)
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>

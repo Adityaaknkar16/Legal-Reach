@@ -1,53 +1,35 @@
-import React from 'react';
-import {
-  Lock,
-  Video,
-  ShieldCheck,
-  FileCheck2
-} from 'lucide-react';
+import React, { useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
 import HeroSection from '../components/home/HeroSection';
 import PracticeSection from '../components/home/PracticeSection';
 import VerifiedLawyersSection from '../components/home/VerifiedLawyersSection';
+import SectionHeading from '../components/home/SectionHeading';
+import { useLandingScrollAnimations } from '../utils/scrollAnimations';
 import './Home.css';
 
-const PLATFORM_PILLARS = [
-  {
-    Icon: Lock,
-    title: 'Client-Side E2EE Chat',
-    desc: 'Messages and consultation notes stay encrypted end-to-end with instant read receipts and typing indicators.'
-  },
-  {
-    Icon: Video,
-    title: 'WebRTC Audio & Video',
-    desc: 'Consult live peer-to-peer with camera/mic controls, incoming call alerts, and saved call logs.'
-  },
-  {
-    Icon: ShieldCheck,
-    title: 'Bar Council Verified',
-    desc: 'Every advocate profile undergoes license and document review before accepting client requests.'
-  },
-  {
-    Icon: FileCheck2,
-    title: 'Case Document Vault',
-    desc: 'Share contracts, case PDFs, images, and voice memos securely in one organized consultation space.'
-  }
+const PILLARS = [
+  { title: 'End-to-end chat', desc: 'Messages and consultation notes are encrypted client-side, with read receipts.' },
+  { title: 'Live video', desc: 'Peer-to-peer HD audio and video with in-call controls and saved logs.' },
+  { title: 'Bar-verified', desc: 'Every advocate passes license and document review before taking clients.' },
+  { title: 'Case vault', desc: 'Contracts, case PDFs, images and voice memos in one consultation space.' }
 ];
 
 const WORKFLOW_STEPS = [
   {
-    num: '01',
-    title: 'Search & Filter Advocates',
-    desc: 'Browse Bar-verified specialists by practice domain, experience, and city before making any commitment.'
+    num: 'I',
+    title: 'Search & filter advocates',
+    desc: 'Browse Bar-verified specialists by practice domain, experience and city before making any commitment.'
   },
   {
-    num: '02',
-    title: 'Connect & Schedule Slots',
-    desc: 'Send a direct consultation request or book an appointment slot that fits both calendars.'
+    num: 'II',
+    title: 'Connect & schedule',
+    desc: 'Send a direct consultation request, or book an appointment slot that fits both calendars.'
   },
   {
-    num: '03',
-    title: 'Consult via Chat or WebRTC',
-    desc: 'Exchange encrypted case documents and start live HD voice or video consultations in your browser.'
+    num: 'III',
+    title: 'Consult in private',
+    desc: 'Exchange encrypted case documents, then start a live voice or video consultation in-browser.'
   }
 ];
 
@@ -60,28 +42,28 @@ const getStoredUser = () => {
 };
 
 const Home = () => {
+  const rootRef = useRef(null);
   const user = getStoredUser();
-  const token = localStorage.getItem('token');
+  useLandingScrollAnimations(rootRef);
 
   return (
-    <main className="lr-home-page">
-      <HeroSection user={user} token={token} />
+    <main className="lr-home" ref={rootRef}>
+      <div className="lr-progress" aria-hidden="true">
+        <span data-scroll-progress />
+      </div>
 
-      <section className="lr-pillars-section" aria-label="Platform security and features">
-        <div className="lr-home-container">
-          <div className="lr-pillars-grid">
-            {PLATFORM_PILLARS.map((pillar) => {
-              const Icon = pillar.Icon;
-              return (
-                <article key={pillar.title} className="lr-pillar-card">
-                  <div className="lr-pillar-icon">
-                    <Icon size={20} />
-                  </div>
-                  <h3>{pillar.title}</h3>
-                  <p>{pillar.desc}</p>
-                </article>
-              );
-            })}
+      <HeroSection user={user} />
+
+      <section className="lr-section lr-section--pillars" aria-label="Platform security">
+        <div className="lr-container">
+          <div className="lr-pillar-row" data-reveal-group>
+            {PILLARS.map((pillar, i) => (
+              <article key={pillar.title} className="lr-pillar">
+                <span className="lr-pillar-num">0{i + 1}</span>
+                <h3>{pillar.title}</h3>
+                <p>{pillar.desc}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
@@ -90,28 +72,47 @@ const Home = () => {
 
       <VerifiedLawyersSection />
 
-      <section className="lr-section" aria-labelledby="how-it-works-heading">
-        <div className="lr-home-container">
-          <div className="lr-section-header">
-            <div>
-              <span className="lr-section-kicker">How It Works</span>
-              <h2 id="how-it-works-heading" className="lr-section-title">
-                From Legal Question to Live Consultation
-              </h2>
-              <p className="lr-section-sub">
-                Three structured steps designed for confidentiality and clarity.
-              </p>
-            </div>
+      <section className="lr-pin" data-pinned aria-labelledby="how-heading">
+        <div className="lr-container lr-pin-grid">
+          <div className="lr-pin-aside">
+            <SectionHeading
+              index="03"
+              kicker="How it works"
+              title={<span id="how-heading">From question to consultation</span>}
+              sub="Three steps, designed for confidentiality and clarity."
+            />
+            <span className="lr-pin-rule" aria-hidden="true">
+              <span data-pin-rule-fill />
+            </span>
           </div>
 
-          <div className="lr-steps-grid">
+          <ol className="lr-pin-steps">
             {WORKFLOW_STEPS.map((step) => (
-              <div key={step.num} className="lr-step-card">
-                <span className="lr-step-num">{step.num}</span>
-                <h3>{step.title}</h3>
-                <p>{step.desc}</p>
-              </div>
+              <li key={step.num} className="lr-pin-step" data-pin-step>
+                <span className="lr-pin-num">{step.num}</span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.desc}</p>
+                </div>
+              </li>
             ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="lr-cta">
+        <div className="lr-container lr-cta-inner" data-reveal>
+          <div>
+            <h2>Speak to counsel, not a call centre.</h2>
+            <p>Create an account in a minute, or apply to join the directory as an advocate.</p>
+          </div>
+          <div className="lr-cta-actions">
+            <Link to="/signup" className="lr-btn is-solid">
+              Get started <ArrowUpRight size={16} />
+            </Link>
+            <Link to="/lawyer-register" className="lr-btn is-outline">
+              Join as advocate
+            </Link>
           </div>
         </div>
       </section>

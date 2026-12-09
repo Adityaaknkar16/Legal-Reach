@@ -3,25 +3,46 @@ import CaseDocument from '../models/CaseDocument.js';
 import Message from '../models/Message.js';
 import User from '../models/user.js';
 import { protect } from '../middleware/authMiddleware.js';
-import upload from '../middleware/upload.js';
+import { vaultUpload } from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
+import { isValidId, canCommunicate, sanitizeText } from '../socket/authz.js';
 
 const router = express.Router();
+const ALLOWED_CATEGORIES = new Set(['petition', 'evidence', 'notice', 'contract', 'id_proof', 'other']);
 
 /**
  * 1. Upload a new Case Document to the Vault
  */
-router.post('/upload', protect, upload.single('file'), async (req, res) => {
+router.post('/upload', protect, vaultUpload.single('file'), async (req, res) => {
+  const cleanupTemp = () => {
+    if (req.file && fs.existsSync(req.file.path)) {
+      fs.unlinkSync(req.file.path);
+    }
+  };
+
   try {
     if (!req.file) {
       return res.status(400).json({ message: "Please select a file to upload." });
     }
 
+    const myId = (req.user._id || req.user.id).toString();
     const { title, category, sharedWith, notes } = req.body;
     if (!title || !title.trim()) {
-      if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+      cleanupTemp();
       return res.status(400).json({ message: "Document title is required." });
+    }
+
+    let safeSharedWith = null;
+    if (sharedWith && String(sharedWith).trim() !== '') {
+      const targetId = String(sharedWith).trim();
+      if (!isValidId(targetId) || !(await canCommunicate(myId, targetId))) {
+        cleanupTemp();
+        return res.status(403).json({
+          message: "You can only share documents with connected lawyers or clients."
+        });
+      }
+      safeSharedWith = targetId;
     }
 
     // Upload to Cloudinary
@@ -30,25 +51,22 @@ router.post('/upload', protect, upload.single('file'), async (req, res) => {
       resource_type: 'auto'
     });
 
-    // Cleanup local temp file
-    if (fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
+    cleanupTemp();
 
     const fileSizeFormatted = req.file.size > 1024 * 1024 
       ? (req.file.size / (1024 * 1024)).toFixed(2) + ' MB'
       : (req.file.size / 1024).toFixed(0) + ' KB';
 
     const newDoc = new CaseDocument({
-      title: title.trim(),
+      title: sanitizeText(title).slice(0, 180) || title.trim().slice(0, 180),
       fileUrl: result.secure_url,
       fileName: req.file.originalname,
       fileType: req.file.mimetype,
       fileSize: fileSizeFormatted,
-      category: category || 'other',
+      category: ALLOWED_CATEGORIES.has(category) ? category : 'other',
       uploadedBy: req.user._id,
-      sharedWith: sharedWith && sharedWith !== '' ? sharedWith : null,
-      notes: notes || ''
+      sharedWith: safeSharedWith,
+      notes: notes ? sanitizeText(String(notes)).slice(0, 1000) : ''
     });
 
     await newDoc.save();
@@ -57,16 +75,14 @@ router.post('/upload', protect, upload.single('file'), async (req, res) => {
       .populate('uploadedBy', 'name email role')
       .populate('sharedWith', 'name email role');
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Document uploaded to Case Vault successfully!",
       document: populated
     });
   } catch (error) {
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
-    console.error("Document upload error:", error);
-    res.status(500).json({ message: "Failed to upload document", error: error.message });
+    cleanupTemp();
+    console.error("Document upload error:", error.message);
+    return res.status(500).json({ message: "Failed to upload document" });
   }
 });
 
@@ -113,10 +129,10 @@ router.get('/my-documents', protect, async (req, res) => {
     // Merge and sort chronologically
     const allDocs = [...vaultDocs, ...formattedChatDocs].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    res.json(allDocs);
+    return res.json(allDocs);
   } catch (error) {
-    console.error("Fetch documents error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Fetch documents error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
@@ -125,6 +141,9 @@ router.get('/my-documents', protect, async (req, res) => {
  */
 router.delete('/:id', protect, async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid document ID" });
+    }
     const doc = await CaseDocument.findById(req.params.id);
     if (!doc) {
       return res.status(404).json({ message: "Document not found" });
@@ -136,10 +155,10 @@ router.delete('/:id', protect, async (req, res) => {
     }
 
     await CaseDocument.findByIdAndDelete(req.params.id);
-    res.json({ message: "Document removed from Case Vault" });
+    return res.json({ message: "Document removed from Case Vault" });
   } catch (error) {
-    console.error("Delete document error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Delete document error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 

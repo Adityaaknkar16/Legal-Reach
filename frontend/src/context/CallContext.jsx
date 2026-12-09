@@ -11,7 +11,30 @@ import {
   formatMediaError,
   getIceConfig
 } from '../utils/webrtc';
+import {
+  ensureE2eeIdentity,
+  getPeerE2eePublicKey
+} from '../utils/cryptoUtils';
+import {
+  attachSenderFrameEncryption,
+  computeCallSafetyCode,
+  createMediaE2eeController,
+  decryptCallSignal,
+  deriveCallSessionKeys,
+  encryptCallSignal,
+  generateEphemeralCallKeyPair,
+  preferVp8CodecSdp,
+  supportsInsertableStreams,
+  wirePeerFrameTransforms
+} from '../utils/callE2ee';
 import { showDesktopNotification } from '../utils/browserNotifications';
+import { useToast } from './useToast';
+import {
+  CALL_RING_TIMEOUT_MS,
+  callReducer,
+  createInitialCallState,
+  isCallActive
+} from '../state';
 import IncomingCallModal from '../components/call/IncomingCallModal';
 import ActiveCallModal from '../components/call/ActiveCallModal';
 import { CallContext } from './useCall';
@@ -19,7 +42,17 @@ import { CallContext } from './useCall';
 const PeerCtor =
   Peer?.default || Peer || (typeof window !== 'undefined' ? window.SimplePeer : null);
 
-const RING_TIMEOUT_SEC = 30;
+const RING_TIMEOUT_SEC = Math.round(CALL_RING_TIMEOUT_MS / 1000);
+
+const getSessionCredentials = () => {
+  try {
+    const token = localStorage.getItem('token') || '';
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    return { token, myId: user?._id ? String(user._id) : '' };
+  } catch {
+    return { token: '', myId: '' };
+  }
+};
 
 const INITIAL_CALL_STATE = {
   phase: 'idle', // idle | incoming | outgoing | connecting | connected | ended
@@ -34,10 +67,17 @@ const INITIAL_CALL_STATE = {
   statusNotice: null,
   duration: 0,
   countdown: RING_TIMEOUT_SEC,
-  remoteHasVideo: false
+  remoteHasVideo: false,
+  connectionQuality: 'good', // good | fair | poor
+  isRingMuted: false,
+  permissionRecovery: null, // { to, peerName, callType, isIncoming, message }
+  e2eeActive: true,
+  e2eeMediaEncrypted: false,
+  safetyCode: ''
 };
 
 export const CallProvider = ({ children }) => {
+  const toast = useToast();
   const [callState, setCallState] = useState(INITIAL_CALL_STATE);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
@@ -47,6 +87,7 @@ export const CallProvider = ({ children }) => {
   });
 
   const phaseRef = useRef('idle');
+  const machineRef = useRef(createInitialCallState());
   const sessionRef = useRef({
     roomId: null,
     peerId: null,
@@ -54,17 +95,37 @@ export const CallProvider = ({ children }) => {
     callType: 'video',
     offer: null
   });
+  const e2eeSessionRef = useRef({
+    identity: null,
+    peerHint: null,
+    ephPair: null,
+    peerEphPub: null,
+    localSdp: '',
+    remoteSdp: '',
+    peerMediaCapable: false
+  });
+  const mediaE2eeCtrlRef = useRef(null);
   const peerRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const incomingBufferRef = useRef(new Map());
   const localIceQueueRef = useRef([]);
   const inviteDispatchedRef = useRef(false);
+  const calleeIceQueueRef = useRef([]);
+  const answerDispatchedRef = useRef(false);
+  const remoteAnswerAppliedRef = useRef(false);
   const ringTimeoutRef = useRef(null);
   const countdownIntervalRef = useRef(null);
   const durationIntervalRef = useRef(null);
+  const statsIntervalRef = useRef(null);
   const ringtoneStopRef = useRef(null);
   const noticeTimerRef = useRef(null);
+
+  const transitionCallMachine = useCallback((action) => {
+    const next = callReducer(machineRef.current, action);
+    machineRef.current = next;
+    return next;
+  }, []);
 
   useEffect(() => {
     phaseRef.current = callState.phase;
@@ -82,6 +143,10 @@ export const CallProvider = ({ children }) => {
     if (durationIntervalRef.current) {
       window.clearInterval(durationIntervalRef.current);
       durationIntervalRef.current = null;
+    }
+    if (statsIntervalRef.current) {
+      window.clearInterval(statsIntervalRef.current);
+      statsIntervalRef.current = null;
     }
     if (ringtoneStopRef.current) {
       ringtoneStopRef.current();
@@ -116,18 +181,23 @@ export const CallProvider = ({ children }) => {
       window.clearTimeout(noticeTimerRef.current);
       noticeTimerRef.current = null;
     }
+    transitionCallMachine({ type: 'RESET' });
     setCallState(INITIAL_CALL_STATE);
-  }, []);
+  }, [transitionCallMachine]);
 
   const cleanupCall = useCallback(
-    (noticeMessage = null) => {
+    (noticeMessage = null, terminalEvent = 'HANGUP', permissionRecovery = null) => {
       clearTimers();
       destroyPeer();
       stopMediaTracks(localStreamRef.current);
       localStreamRef.current = null;
       remoteStreamRef.current = null;
       localIceQueueRef.current = [];
+      calleeIceQueueRef.current = [];
       inviteDispatchedRef.current = false;
+      answerDispatchedRef.current = false;
+      remoteAnswerAppliedRef.current = false;
+      mediaE2eeCtrlRef.current = null;
 
       if (sessionRef.current.roomId) {
         incomingBufferRef.current.delete(sessionRef.current.roomId);
@@ -141,6 +211,15 @@ export const CallProvider = ({ children }) => {
         callType: 'video',
         offer: null
       };
+      e2eeSessionRef.current = {
+        identity: null,
+        peerHint: null,
+        ephPair: null,
+        peerEphPub: null,
+        localSdp: '',
+        remoteSdp: '',
+        peerMediaCapable: false
+      };
 
       setLocalStream(null);
       setRemoteStream(null);
@@ -150,7 +229,23 @@ export const CallProvider = ({ children }) => {
         noticeTimerRef.current = null;
       }
 
+      if (permissionRecovery) {
+        transitionCallMachine({ type: 'ERROR' });
+        setCallState({
+          ...INITIAL_CALL_STATE,
+          phase: 'ended',
+          peerId: permissionRecovery.to || null,
+          peerName: permissionRecovery.peerName || prevPeerName,
+          callType: permissionRecovery.callType || 'video',
+          connectionState: 'Permission Needed',
+          statusNotice: permissionRecovery.message,
+          permissionRecovery
+        });
+        return;
+      }
+
       if (noticeMessage) {
+        transitionCallMachine({ type: terminalEvent || 'HANGUP' });
         setCallState({
           ...INITIAL_CALL_STATE,
           phase: 'ended',
@@ -159,13 +254,15 @@ export const CallProvider = ({ children }) => {
           statusNotice: noticeMessage
         });
         noticeTimerRef.current = window.setTimeout(() => {
-          setCallState((curr) => (curr.phase === 'ended' ? INITIAL_CALL_STATE : curr));
+          transitionCallMachine({ type: 'RESET' });
+          setCallState((curr) => (curr.phase === 'ended' && !curr.permissionRecovery ? INITIAL_CALL_STATE : curr));
         }, 4000);
       } else {
+        transitionCallMachine({ type: 'RESET' });
         setCallState(INITIAL_CALL_STATE);
       }
     },
-    [clearTimers, destroyPeer, stopMediaTracks]
+    [clearTimers, destroyPeer, stopMediaTracks, transitionCallMachine]
   );
 
   const wirePeerMediaAndLifecycle = useCallback(
@@ -201,6 +298,38 @@ export const CallProvider = ({ children }) => {
           }, 1000);
         }
 
+        if (!statsIntervalRef.current && peer._pc) {
+          statsIntervalRef.current = window.setInterval(async () => {
+            try {
+              if (!peer._pc || peer._pc.connectionState === 'closed') return;
+              const stats = await peer._pc.getStats();
+              let rttMs = null;
+              let packetsLost = 0;
+              stats.forEach((report) => {
+                if (report.type === 'candidate-pair' && report.nominated && report.currentRoundTripTime !== undefined) {
+                  rttMs = Math.round(report.currentRoundTripTime * 1000);
+                }
+                if (report.type === 'inbound-rtp' && typeof report.packetsLost === 'number') {
+                  packetsLost += report.packetsLost;
+                }
+              });
+              const quality =
+                rttMs === null
+                  ? 'good'
+                  : rttMs > 450 || packetsLost > 40
+                    ? 'poor'
+                    : rttMs > 180 || packetsLost > 10
+                      ? 'fair'
+                      : 'good';
+              setCallState((prev) =>
+                prev.connectionQuality === quality ? prev : { ...prev, connectionQuality: quality }
+              );
+            } catch {
+              // ignore unsupported stats error
+            }
+          }, 2500);
+        }
+
         incomingStream.getVideoTracks().forEach((track) => {
           track.onmute = () =>
             setCallState((prev) => ({ ...prev, remoteHasVideo: false }));
@@ -222,6 +351,7 @@ export const CallProvider = ({ children }) => {
 
       peer.on('connect', () => {
         if (sessionRef.current.roomId !== activeRoomId) return;
+        transitionCallMachine({ type: 'CONNECTED' });
         setCallState((prev) => ({
           ...prev,
           phase: 'connected',
@@ -232,8 +362,10 @@ export const CallProvider = ({ children }) => {
       peer.on('iceStateChange', (iceState) => {
         if (sessionRef.current.roomId !== activeRoomId) return;
         if (iceState === 'disconnected') {
+          transitionCallMachine({ type: 'ICE_DISCONNECTED' });
           setCallState((prev) => ({ ...prev, connectionState: 'Reconnecting...' }));
         } else if (iceState === 'connected' || iceState === 'completed') {
+          transitionCallMachine({ type: 'ICE_RESTORED' });
           setCallState((prev) => ({ ...prev, connectionState: 'Connected' }));
         } else if (iceState === 'failed') {
           const activeSocket = getSocket();
@@ -271,10 +403,29 @@ export const CallProvider = ({ children }) => {
     [cleanupCall]
   );
 
+  const emitEncryptedIce = useCallback(async ({ activeSocket, to, candidateSignal, roomId }) => {
+    const { myId, token } = getSessionCredentials();
+    const peerHint = e2eeSessionRef.current.peerHint;
+    const encryptedCandidate = myId
+      ? await encryptCallSignal(myId, to, { candidate: candidateSignal }, roomId, peerHint, token)
+      : null;
+
+    activeSocket.emit('call:ice', {
+      to: String(to),
+      ...(encryptedCandidate ? { encryptedCandidate } : { candidate: candidateSignal }),
+      roomId
+    });
+  }, []);
+
   const startCall = useCallback(
     async ({ to, peerName, callType = 'video', customRoomId = null }) => {
       if (!to) return { ok: false, error: 'Missing recipient' };
-      if (phaseRef.current !== 'idle' && phaseRef.current !== 'ended') {
+      if (isCallActive(machineRef.current.status) || (phaseRef.current !== 'idle' && phaseRef.current !== 'ended')) {
+        toast?.addToast({
+          title: 'Call already active',
+          body: 'End the current call before starting a new one.',
+          variant: 'info'
+        });
         return { ok: false, error: 'Already in an active call' };
       }
 
@@ -289,24 +440,47 @@ export const CallProvider = ({ children }) => {
         return { ok: false, error: 'Socket disconnected' };
       }
 
+      transitionCallMachine({ type: 'START_CALL' });
       const normalizedType = callType === 'audio' ? 'audio' : 'video';
-      const user = JSON.parse(localStorage.getItem('user') || 'null');
-      const roomId = customRoomId || `${normalizedType}_${user?._id || 'me'}_${to}_${Date.now()}`;
+      const { myId, token } = getSessionCredentials();
+      const roomId = customRoomId || `${normalizedType}_${myId || 'me'}_${to}_${Date.now()}`;
+      const localMediaCapable = supportsInsertableStreams();
 
       let stream;
+      let identity = null;
+      let peerEntry = null;
+      let ephPair = null;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: normalizedType === 'video'
-        });
+        const [mediaStream, idRecord, fetchedPeer, generatedEph] = await Promise.all([
+          navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: normalizedType === 'video'
+          }),
+          myId ? ensureE2eeIdentity(myId, token).catch(() => null) : Promise.resolve(null),
+          myId ? getPeerE2eePublicKey(myId, String(to), null, token, { forceRefresh: true }).catch(() => null) : Promise.resolve(null),
+          generateEphemeralCallKeyPair().catch(() => null)
+        ]);
+        stream = mediaStream;
+        identity = idRecord;
+        peerEntry = fetchedPeer;
+        ephPair = generatedEph;
       } catch (err) {
-        cleanupCall(formatMediaError(err, normalizedType));
+        const msg = formatMediaError(err, normalizedType);
+        const isPermDenied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'NotFoundError';
+        cleanupCall(
+          msg,
+          'ERROR',
+          isPermDenied && normalizedType === 'video'
+            ? { to: String(to), peerName: peerName || 'Consultation Peer', callType: normalizedType, isIncoming: false, message: msg }
+            : null
+        );
         return { ok: false, error: err?.message };
       }
 
       localStreamRef.current = stream;
       setLocalStream(stream);
       inviteDispatchedRef.current = false;
+      remoteAnswerAppliedRef.current = false;
       localIceQueueRef.current = [];
       sessionRef.current = {
         roomId,
@@ -315,6 +489,18 @@ export const CallProvider = ({ children }) => {
         callType: normalizedType,
         offer: null
       };
+      e2eeSessionRef.current = {
+        identity,
+        peerHint: peerEntry?.jwk ? { e2eePublicKey: peerEntry.jwk } : null,
+        ephPair,
+        peerEphPub: null,
+        localSdp: '',
+        remoteSdp: '',
+        peerMediaCapable: false
+      };
+
+      const controller = createMediaE2eeController();
+      mediaE2eeCtrlRef.current = controller;
 
       setCallState({
         ...INITIAL_CALL_STATE,
@@ -325,61 +511,94 @@ export const CallProvider = ({ children }) => {
         callType: normalizedType,
         isAudioOnly: normalizedType === 'audio',
         isCameraOff: normalizedType === 'audio',
-        connectionState: 'Calling...'
+        connectionState: 'Calling...',
+        e2eeActive: Boolean(identity || ephPair),
+        e2eeMediaEncrypted: false,
+        safetyCode: ''
       });
 
       const peer = new PeerCtor({
         initiator: true,
         trickle: true,
         stream,
-        config: getIceConfig()
+        config: {
+          ...getIceConfig(),
+          ...(localMediaCapable ? { encodedInsertableStreams: true } : {})
+        },
+        ...(localMediaCapable ? { sdpTransform: preferVp8CodecSdp } : {})
       });
       peerRef.current = peer;
+      if (localMediaCapable) {
+        wirePeerFrameTransforms(peer, controller);
+      }
       wirePeerMediaAndLifecycle(peer, roomId);
 
-      peer.on('signal', (signalData) => {
+      peer.on('signal', async (signalData) => {
         if (sessionRef.current.roomId !== roomId) return;
 
         if (signalData.type === 'offer') {
+          e2eeSessionRef.current.localSdp = signalData.sdp || '';
+
+          const encryptedOffer = myId && e2eeSessionRef.current.peerHint
+            ? await encryptCallSignal(
+                myId,
+                String(to),
+                { offer: signalData, e2eeMediaCapable: localMediaCapable },
+                roomId,
+                e2eeSessionRef.current.peerHint,
+                token
+              )
+            : null;
+
+          if (sessionRef.current.roomId !== roomId) return;
+
           activeSocket.emit(
             'call:invite',
             {
               to: String(to),
               callType: normalizedType,
-              offer: signalData,
+              ...(encryptedOffer ? { encryptedOffer } : { offer: signalData }),
+              callerIdentityPub: identity?.publicJwk ? JSON.stringify(identity.publicJwk) : null,
+              callerKeyFp: identity?.activeFingerprint || null,
+              callE2eePub: ephPair?.publicJwk || null,
+              e2eeMediaCapable: localMediaCapable,
+              e2eeVersion: encryptedOffer ? 2 : 1,
               roomId
             },
-            (ack) => {
+            async (ack) => {
               if (sessionRef.current.roomId !== roomId) return;
               if (!ack?.ok) {
                 if (ack?.reason === 'busy') {
-                  cleanupCall(`${peerName || 'User'} is busy on another call.`);
+                  cleanupCall(`${peerName || 'User'} is busy on another call.`, 'BUSY');
                 } else if (ack?.reason === 'offline') {
-                  cleanupCall(`${peerName || 'User'} is currently offline.`);
+                  cleanupCall(`${peerName || 'User'} is currently offline.`, 'ERROR');
                 } else {
-                  cleanupCall(ack?.error || 'Could not reach recipient.');
+                  cleanupCall(ack?.error || 'Could not reach recipient.', 'ERROR');
                 }
                 return;
               }
+              transitionCallMachine({ type: 'PEER_RINGING' });
               inviteDispatchedRef.current = true;
               const buffered = [...localIceQueueRef.current];
               localIceQueueRef.current = [];
-              buffered.forEach((candidateSignal) => {
-                activeSocket.emit('call:ice', {
+              for (const candidateSignal of buffered) {
+                await emitEncryptedIce({
+                  activeSocket,
                   to: String(to),
-                  candidate: candidateSignal,
+                  candidateSignal,
                   roomId
                 });
-              });
+              }
             }
           );
         } else if (signalData.candidate) {
           if (!inviteDispatchedRef.current) {
             localIceQueueRef.current.push(signalData);
           } else {
-            activeSocket.emit('call:ice', {
+            await emitEncryptedIce({
+              activeSocket,
               to: String(to),
-              candidate: signalData,
+              candidateSignal: signalData,
               roomId
             });
           }
@@ -389,19 +608,21 @@ export const CallProvider = ({ children }) => {
       ringTimeoutRef.current = window.setTimeout(() => {
         if (phaseRef.current === 'outgoing' && sessionRef.current.roomId === roomId) {
           activeSocket.emit('call:end', { to: String(to), roomId, status: 'missed' });
-          cleanupCall('No answer.');
+          cleanupCall('No answer.', 'TIMEOUT');
         }
       }, (RING_TIMEOUT_SEC + 2) * 1000);
 
       return { ok: true, roomId };
     },
-    [cleanupCall, wirePeerMediaAndLifecycle]
+    [cleanupCall, emitEncryptedIce, toast, transitionCallMachine, wirePeerMediaAndLifecycle]
   );
 
-  const acceptIncomingCall = useCallback(async () => {
-    const incoming = sessionRef.current;
+  const acceptIncomingCall = useCallback(async (overrideAudioOnly = false) => {
+    const incoming = { ...sessionRef.current };
+    const e2eeInfo = { ...e2eeSessionRef.current };
     if (phaseRef.current !== 'incoming' || !incoming.roomId || !incoming.offer) return;
 
+    const targetCallType = overrideAudioOnly ? 'audio' : incoming.callType;
     clearTimers();
     const activeSocket = getSocket();
     if (!activeSocket) {
@@ -409,53 +630,176 @@ export const CallProvider = ({ children }) => {
       return;
     }
 
+    const { myId, token } = getSessionCredentials();
+    const localMediaCapable = supportsInsertableStreams();
+
     let stream;
+    let identity = null;
+    let ephPair = null;
+    let usedAudioFallback = targetCallType === 'audio';
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: incoming.callType === 'video'
-      });
+      const [mediaStream, idRecord, generatedEph] = await Promise.all([
+        navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: targetCallType === 'video'
+        }),
+        myId ? ensureE2eeIdentity(myId, token).catch(() => null) : Promise.resolve(null),
+        generateEphemeralCallKeyPair().catch(() => null)
+      ]);
+      stream = mediaStream;
+      identity = idRecord;
+      ephPair = generatedEph;
     } catch (err) {
-      activeSocket.emit('call:reject', {
-        to: incoming.peerId,
-        roomId: incoming.roomId,
-        reason: 'declined'
-      });
-      cleanupCall(formatMediaError(err, incoming.callType));
-      return;
+      if (!overrideAudioOnly && targetCallType === 'video') {
+        try {
+          const audioFallback = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          stream = audioFallback;
+          usedAudioFallback = true;
+          const [idRec, eph] = await Promise.all([
+            myId ? ensureE2eeIdentity(myId, token).catch(() => null) : Promise.resolve(null),
+            generateEphemeralCallKeyPair().catch(() => null)
+          ]);
+          identity = idRec;
+          ephPair = eph;
+          toast?.addToast({
+            title: 'Switched to audio-only',
+            body: 'Camera blocked or unavailable — answered with audio.',
+            variant: 'info'
+          });
+        } catch {
+          activeSocket.emit('call:reject', {
+            to: incoming.peerId,
+            roomId: incoming.roomId,
+            reason: 'declined'
+          });
+          cleanupCall(formatMediaError(err, targetCallType), 'ERROR');
+          return;
+        }
+      } else {
+        activeSocket.emit('call:reject', {
+          to: incoming.peerId,
+          roomId: incoming.roomId,
+          reason: 'declined'
+        });
+        cleanupCall(formatMediaError(err, targetCallType), 'ERROR');
+        return;
+      }
     }
 
+    transitionCallMachine({ type: 'ACCEPT' });
+
+    const myPrivKey = identity?.keysByFp?.[identity.activeFingerprint]?.privateKey || null;
+    const sessionKeys = await deriveCallSessionKeys({
+      myEphPriv: ephPair?.privateKey || null,
+      peerEphPubJwk: e2eeInfo.peerEphPub || null,
+      myIdentityPriv: myPrivKey,
+      peerIdentityPubJwk: e2eeInfo.peerHint?.e2eePublicKey || null,
+      roomId: incoming.roomId
+    }).catch(() => null);
+
+    const e2eeMediaActive = Boolean(
+      e2eeInfo.peerMediaCapable && localMediaCapable && sessionKeys?.mediaKey
+    );
+
+    const controller = createMediaE2eeController();
+    controller.mediaKey = sessionKeys?.mediaKey || null;
+    controller.active = e2eeMediaActive;
+    mediaE2eeCtrlRef.current = controller;
+
+    answerDispatchedRef.current = false;
+    calleeIceQueueRef.current = [];
     localStreamRef.current = stream;
     setLocalStream(stream);
     setCallState((prev) => ({
       ...prev,
       phase: 'connecting',
-      connectionState: 'Connecting...'
+      isAudioOnly: usedAudioFallback,
+      isCameraOff: usedAudioFallback,
+      connectionState: 'Connecting...',
+      e2eeActive: Boolean(identity || ephPair),
+      e2eeMediaEncrypted: e2eeMediaActive
     }));
 
     const peer = new PeerCtor({
       initiator: false,
       trickle: true,
       stream,
-      config: getIceConfig()
+      config: {
+        ...getIceConfig(),
+        ...(e2eeMediaActive ? { encodedInsertableStreams: true } : {})
+      },
+      ...(e2eeMediaActive ? { sdpTransform: preferVp8CodecSdp } : {})
     });
     peerRef.current = peer;
+    if (e2eeMediaActive) {
+      wirePeerFrameTransforms(peer, controller);
+    }
     wirePeerMediaAndLifecycle(peer, incoming.roomId);
 
-    peer.on('signal', (signalData) => {
+    peer.on('signal', async (signalData) => {
       if (sessionRef.current.roomId !== incoming.roomId) return;
+
       if (signalData.type === 'answer') {
+        const safetyCode = await computeCallSafetyCode({
+          localSdp: signalData.sdp || '',
+          remoteSdp: e2eeInfo.remoteSdp || incoming.offer?.sdp || '',
+          sasBytes: sessionKeys?.sasBytes || null,
+          roomId: incoming.roomId
+        }).catch(() => '');
+
+        setCallState((prev) => ({
+          ...prev,
+          e2eeActive: Boolean(e2eeInfo.peerHint || e2eeInfo.peerEphPub),
+          e2eeMediaEncrypted: e2eeMediaActive,
+          safetyCode
+        }));
+
+        const encryptedAnswer = myId && e2eeInfo.peerHint
+          ? await encryptCallSignal(
+              myId,
+              incoming.peerId,
+              { answer: signalData, e2eeMediaActive },
+              incoming.roomId,
+              e2eeInfo.peerHint,
+              token
+            )
+          : null;
+
+        if (sessionRef.current.roomId !== incoming.roomId) return;
+
         activeSocket.emit('call:answer', {
           to: incoming.peerId,
-          answer: signalData,
+          ...(encryptedAnswer ? { encryptedAnswer } : { answer: signalData }),
+          calleeIdentityPub: identity?.publicJwk ? JSON.stringify(identity.publicJwk) : null,
+          calleeKeyFp: identity?.activeFingerprint || null,
+          callE2eePub: ephPair?.publicJwk || null,
+          e2eeMediaActive,
+          e2eeVersion: encryptedAnswer ? 2 : 1,
           roomId: incoming.roomId
         });
+
+        answerDispatchedRef.current = true;
+        const bufferedOutIce = [...calleeIceQueueRef.current];
+        calleeIceQueueRef.current = [];
+        for (const candidateSignal of bufferedOutIce) {
+          await emitEncryptedIce({
+            activeSocket,
+            to: incoming.peerId,
+            candidateSignal,
+            roomId: incoming.roomId
+          });
+        }
       } else if (signalData.candidate) {
-        activeSocket.emit('call:ice', {
-          to: incoming.peerId,
-          candidate: signalData,
-          roomId: incoming.roomId
-        });
+        if (!answerDispatchedRef.current) {
+          calleeIceQueueRef.current.push(signalData);
+        } else {
+          await emitEncryptedIce({
+            activeSocket,
+            to: incoming.peerId,
+            candidateSignal: signalData,
+            roomId: incoming.roomId
+          });
+        }
       }
     });
 
@@ -463,14 +807,41 @@ export const CallProvider = ({ children }) => {
 
     const bufferedIce = incomingBufferRef.current.get(incoming.roomId) || [];
     incomingBufferRef.current.delete(incoming.roomId);
-    bufferedIce.forEach((candidate) => {
+    for (const item of bufferedIce) {
       try {
-        peer.signal(candidate);
+        let resolvedCandidate = item?.candidate || null;
+        if (item?.encryptedCandidate && myId) {
+          const dec = await decryptCallSignal(
+            item.encryptedCandidate,
+            myId,
+            incoming.peerId,
+            incoming.roomId,
+            e2eeInfo.peerHint,
+            token
+          );
+          if (dec?.candidate) resolvedCandidate = dec.candidate;
+        }
+        if (resolvedCandidate && peerRef.current === peer) {
+          peer.signal(resolvedCandidate);
+        }
       } catch {
         // ignore stale ICE
       }
+    }
+  }, [clearTimers, cleanupCall, emitEncryptedIce, toast, transitionCallMachine, wirePeerMediaAndLifecycle]);
+
+  const toggleRingtoneMute = useCallback(() => {
+    setCallState((prev) => {
+      const nextMuted = !prev.isRingMuted;
+      if (nextMuted && ringtoneStopRef.current) {
+        ringtoneStopRef.current();
+        ringtoneStopRef.current = null;
+      } else if (!nextMuted && !ringtoneStopRef.current && phaseRef.current === 'incoming') {
+        ringtoneStopRef.current = createRingtonePlayer();
+      }
+      return { ...prev, isRingMuted: nextMuted };
     });
-  }, [clearTimers, cleanupCall, wirePeerMediaAndLifecycle]);
+  }, []);
 
   const declineIncomingCall = useCallback(() => {
     const { peerId, roomId } = sessionRef.current;
@@ -478,7 +849,7 @@ export const CallProvider = ({ children }) => {
     if (activeSocket && peerId && roomId) {
       activeSocket.emit('call:reject', { to: peerId, roomId, reason: 'declined' });
     }
-    cleanupCall(null);
+    cleanupCall(null, 'DECLINE');
   }, [cleanupCall]);
 
   const endCall = useCallback(() => {
@@ -492,7 +863,7 @@ export const CallProvider = ({ children }) => {
       const endStatus = phaseRef.current === 'connected' ? 'completed' : 'missed';
       activeSocket.emit('call:end', { to: peerId, roomId, status: endStatus });
     }
-    cleanupCall(null);
+    cleanupCall(null, 'HANGUP');
   }, [cleanupCall, declineIncomingCall]);
 
   const toggleMute = useCallback(() => {
@@ -503,9 +874,14 @@ export const CallProvider = ({ children }) => {
       stream.getAudioTracks().forEach((track) => {
         track.enabled = !nextMuted;
       });
+      toast?.addToast({
+        title: nextMuted ? 'Mic off' : 'Mic on',
+        variant: 'info',
+        durationMs: 2200
+      });
       return { ...prev, isMuted: nextMuted };
     });
-  }, []);
+  }, [toast]);
 
   const enableCameraTrack = useCallback(async () => {
     const stream = localStreamRef.current;
@@ -528,6 +904,11 @@ export const CallProvider = ({ children }) => {
       setLocalStream(new MediaStream(stream.getTracks()));
       if (peerRef.current) {
         peerRef.current.addTrack(videoTrack, stream);
+        if (mediaE2eeCtrlRef.current?.active && peerRef.current._pc) {
+          peerRef.current._pc.getSenders().forEach((sender) => {
+            attachSenderFrameEncryption(sender, mediaE2eeCtrlRef.current);
+          });
+        }
       }
       setCallState((prev) => ({
         ...prev,
@@ -573,16 +954,20 @@ export const CallProvider = ({ children }) => {
     setCallState((prev) => ({ ...prev, isAudioOnly: true, isCameraOff: true }));
   }, [callState.isAudioOnly, enableCameraTrack]);
 
-  // Keep socket synced whenever login/logout/reconnect creates or drops singleton
+  // Keep socket & E2EE identity keypair synced whenever login/logout/reconnect creates or drops singleton
   useEffect(() => {
     const syncSocket = () => {
-      const token = localStorage.getItem('token');
+      const { token, myId } = getSessionCredentials();
       const next = token ? getSocket() : null;
       if (!next && phaseRef.current !== 'idle') {
         cleanupCall(null);
       }
+      if (token && myId) {
+        ensureE2eeIdentity(myId, token).catch(() => {});
+      }
       setSocketRefState(next);
     };
+    syncSocket();
     window.addEventListener('lr:socket-changed', syncSocket);
     window.addEventListener('storage', syncSocket);
     return () => {
@@ -596,9 +981,19 @@ export const CallProvider = ({ children }) => {
     const socket = socketRefState;
     if (!socket) return undefined;
 
-    const onCallInvite = (data) => {
-      const { from, callerName, callType, offer, roomId } = data || {};
-      if (!from || !offer || !roomId) return;
+    const onCallInvite = async (data) => {
+      const {
+        from,
+        callerName,
+        callType,
+        offer,
+        encryptedOffer,
+        callerIdentityPub,
+        callE2eePub,
+        e2eeMediaCapable,
+        roomId
+      } = data || {};
+      if (!from || !roomId || (!offer && !encryptedOffer)) return;
 
       if (phaseRef.current !== 'idle' && phaseRef.current !== 'ended') {
         socket.emit('call:busy', { to: String(from), roomId });
@@ -609,16 +1004,73 @@ export const CallProvider = ({ children }) => {
         window.clearTimeout(noticeTimerRef.current);
         noticeTimerRef.current = null;
       }
-
       clearTimers();
+
+      // Reserve roomId immediately so incoming trickle ICE while decrypting gets buffered cleanly
       sessionRef.current = {
         roomId,
         peerId: String(from),
         peerName: callerName || 'LegalReach User',
         callType: callType === 'audio' ? 'audio' : 'video',
-        offer
+        offer: null
       };
 
+      const { myId, token } = getSessionCredentials();
+      let peerEntry = myId
+        ? await getPeerE2eePublicKey(myId, String(from), null, token, { forceRefresh: true }).catch(() => null)
+        : null;
+      if (!peerEntry && callerIdentityPub) {
+        peerEntry = await getPeerE2eePublicKey(
+          myId,
+          String(from),
+          { e2eePublicKey: callerIdentityPub },
+          token
+        ).catch(() => null);
+      }
+      const peerHint = peerEntry?.jwk
+        ? { e2eePublicKey: peerEntry.jwk }
+        : callerIdentityPub
+          ? { e2eePublicKey: callerIdentityPub }
+          : null;
+
+      let resolvedOffer = offer;
+      let resolvedMediaCapable = Boolean(e2eeMediaCapable);
+      if (encryptedOffer && myId) {
+        const decrypted = await decryptCallSignal(
+          encryptedOffer,
+          myId,
+          String(from),
+          roomId,
+          peerHint,
+          token
+        );
+        if (decrypted?.offer) {
+          resolvedOffer = decrypted.offer;
+          if (decrypted.e2eeMediaCapable !== undefined) {
+            resolvedMediaCapable = Boolean(decrypted.e2eeMediaCapable);
+          }
+        }
+      }
+
+      if (sessionRef.current.roomId !== roomId || !resolvedOffer) {
+        if (sessionRef.current.roomId === roomId) {
+          cleanupCall('Failed to verify encrypted call invitation.');
+        }
+        return;
+      }
+
+      sessionRef.current.offer = resolvedOffer;
+      e2eeSessionRef.current = {
+        identity: null,
+        peerHint,
+        ephPair: null,
+        peerEphPub: callE2eePub || null,
+        localSdp: '',
+        remoteSdp: resolvedOffer?.sdp || '',
+        peerMediaCapable: resolvedMediaCapable
+      };
+
+      transitionCallMachine({ type: 'INCOMING_INVITE' });
       setCallState({
         ...INITIAL_CALL_STATE,
         phase: 'incoming',
@@ -627,8 +1079,12 @@ export const CallProvider = ({ children }) => {
         peerName: callerName || 'LegalReach User',
         callType: callType === 'audio' ? 'audio' : 'video',
         isAudioOnly: callType === 'audio',
+        isRingMuted: false,
         connectionState: 'Incoming call',
-        countdown: RING_TIMEOUT_SEC
+        countdown: RING_TIMEOUT_SEC,
+        e2eeActive: Boolean(encryptedOffer || callE2eePub),
+        e2eeMediaEncrypted: Boolean(resolvedMediaCapable && supportsInsertableStreams()),
+        safetyCode: ''
       });
 
       ringtoneStopRef.current = createRingtonePlayer();
@@ -649,36 +1105,151 @@ export const CallProvider = ({ children }) => {
       ringTimeoutRef.current = window.setTimeout(() => {
         if (phaseRef.current === 'incoming' && sessionRef.current.roomId === roomId) {
           socket.emit('call:reject', { to: String(from), roomId, reason: 'missed' });
-          cleanupCall(null);
+          cleanupCall('Missed call from ' + (callerName || 'peer') + '.', 'TIMEOUT');
         }
       }, RING_TIMEOUT_SEC * 1000);
     };
 
-    const onCallAnswer = ({ answer, roomId }) => {
-      if (!answer || sessionRef.current.roomId !== roomId || !peerRef.current) return;
+    const onCallAnswer = async (data) => {
+      const {
+        answer,
+        encryptedAnswer,
+        calleeIdentityPub,
+        callE2eePub,
+        e2eeMediaActive,
+        roomId
+      } = data || {};
+      if ((!answer && !encryptedAnswer) || sessionRef.current.roomId !== roomId || !peerRef.current) {
+        return;
+      }
+
+      const { myId, token } = getSessionCredentials();
+      const peerId = sessionRef.current.peerId;
+      let peerHint = e2eeSessionRef.current.peerHint;
+      if (!peerHint && calleeIdentityPub) {
+        peerHint = { e2eePublicKey: calleeIdentityPub };
+        e2eeSessionRef.current.peerHint = peerHint;
+      }
+
+      let resolvedAnswer = answer;
+      let resolvedMediaActive = Boolean(e2eeMediaActive);
+      if (encryptedAnswer && myId) {
+        const decrypted = await decryptCallSignal(
+          encryptedAnswer,
+          myId,
+          peerId,
+          roomId,
+          peerHint,
+          token
+        );
+        if (decrypted?.answer) {
+          resolvedAnswer = decrypted.answer;
+          if (decrypted.e2eeMediaActive !== undefined) {
+            resolvedMediaActive = Boolean(decrypted.e2eeMediaActive);
+          }
+        }
+      }
+
+      if (sessionRef.current.roomId !== roomId || !peerRef.current || !resolvedAnswer) return;
+
+      const identity = e2eeSessionRef.current.identity;
+      const myPrivKey = identity?.keysByFp?.[identity.activeFingerprint]?.privateKey || null;
+      const sessionKeys = await deriveCallSessionKeys({
+        myEphPriv: e2eeSessionRef.current.ephPair?.privateKey || null,
+        peerEphPubJwk: callE2eePub || null,
+        myIdentityPriv: myPrivKey,
+        peerIdentityPubJwk: peerHint?.e2eePublicKey || null,
+        roomId
+      }).catch(() => null);
+
+      const finalMediaE2ee = Boolean(
+        resolvedMediaActive && supportsInsertableStreams() && sessionKeys?.mediaKey
+      );
+      if (mediaE2eeCtrlRef.current) {
+        mediaE2eeCtrlRef.current.mediaKey = sessionKeys?.mediaKey || null;
+        mediaE2eeCtrlRef.current.active = finalMediaE2ee;
+      }
+
+      const safetyCode = await computeCallSafetyCode({
+        localSdp: e2eeSessionRef.current.localSdp || '',
+        remoteSdp: resolvedAnswer?.sdp || '',
+        sasBytes: sessionKeys?.sasBytes || null,
+        roomId
+      }).catch(() => '');
+
+      if (sessionRef.current.roomId !== roomId || !peerRef.current) return;
+
       setCallState((prev) => ({
         ...prev,
         phase: 'connecting',
-        connectionState: 'Connecting...'
+        connectionState: 'Connecting...',
+        e2eeActive: Boolean(encryptedAnswer || callE2eePub || peerHint),
+        e2eeMediaEncrypted: finalMediaE2ee,
+        safetyCode
       }));
+
       try {
-        peerRef.current.signal(answer);
+        peerRef.current.signal(resolvedAnswer);
+        remoteAnswerAppliedRef.current = true;
       } catch {
         // ignore invalid SDP signal
       }
+
+      const bufferedIce = incomingBufferRef.current.get(roomId) || [];
+      incomingBufferRef.current.delete(roomId);
+      for (const item of bufferedIce) {
+        try {
+          let resolvedCandidate = item?.candidate || null;
+          if (item?.encryptedCandidate && myId) {
+            const dec = await decryptCallSignal(
+              item.encryptedCandidate,
+              myId,
+              peerId,
+              roomId,
+              peerHint,
+              token
+            );
+            if (dec?.candidate) resolvedCandidate = dec.candidate;
+          }
+          if (resolvedCandidate && peerRef.current && sessionRef.current.roomId === roomId) {
+            peerRef.current.signal(resolvedCandidate);
+          }
+        } catch {
+          // ignore invalid buffered ICE
+        }
+      }
     };
 
-    const onCallIce = ({ candidate, roomId }) => {
-      if (!candidate || !roomId) return;
-      if (sessionRef.current.roomId === roomId && peerRef.current) {
+    const onCallIce = async ({ candidate, encryptedCandidate, roomId }) => {
+      if ((!candidate && !encryptedCandidate) || !roomId) return;
+      const isOutgoingReady = phaseRef.current !== 'outgoing' || remoteAnswerAppliedRef.current;
+
+      if (sessionRef.current.roomId === roomId && peerRef.current && isOutgoingReady) {
         try {
-          peerRef.current.signal(candidate);
+          let resolvedCandidate = candidate || null;
+          if (encryptedCandidate) {
+            const { myId, token } = getSessionCredentials();
+            const dec = myId
+              ? await decryptCallSignal(
+                  encryptedCandidate,
+                  myId,
+                  sessionRef.current.peerId,
+                  roomId,
+                  e2eeSessionRef.current.peerHint,
+                  token
+                )
+              : null;
+            if (dec?.candidate) resolvedCandidate = dec.candidate;
+          }
+          if (resolvedCandidate && peerRef.current && sessionRef.current.roomId === roomId) {
+            peerRef.current.signal(resolvedCandidate);
+          }
         } catch {
           // ignore invalid ICE signal
         }
       } else {
         const list = incomingBufferRef.current.get(roomId) || [];
-        list.push(candidate);
+        list.push({ candidate, encryptedCandidate });
         incomingBufferRef.current.set(roomId, list);
       }
     };
@@ -686,17 +1257,17 @@ export const CallProvider = ({ children }) => {
     const onCallReject = ({ roomId, reason }) => {
       if (sessionRef.current.roomId !== roomId) return;
       const msg = reason === 'missed' ? 'No answer (missed call).' : 'Call declined.';
-      cleanupCall(msg);
+      cleanupCall(msg, reason === 'missed' ? 'TIMEOUT' : 'REJECTED');
     };
 
     const onCallBusy = ({ roomId }) => {
       if (sessionRef.current.roomId !== roomId) return;
-      cleanupCall(`${sessionRef.current.peerName || 'Recipient'} is busy on another call.`);
+      cleanupCall(`${sessionRef.current.peerName || 'Recipient'} is busy on another call.`, 'BUSY');
     };
 
     const onCallEnd = ({ roomId }) => {
       if (sessionRef.current.roomId !== roomId) return;
-      cleanupCall(phaseRef.current === 'incoming' ? null : 'Call ended by peer.');
+      cleanupCall(phaseRef.current === 'incoming' ? null : 'Call ended by peer.', 'PEER_ENDED');
     };
 
     socket.on('call:invite', onCallInvite);
@@ -714,7 +1285,21 @@ export const CallProvider = ({ children }) => {
       socket.off('call:busy', onCallBusy);
       socket.off('call:end', onCallEnd);
     };
-  }, [socketRefState, clearTimers, cleanupCall]);
+  }, [socketRefState, clearTimers, cleanupCall, transitionCallMachine]);
+
+  // Ctrl/Cmd + Shift + M shortcut to mute/unmute active call
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
+        if (isCallActive(machineRef.current.status) || phaseRef.current === 'connected' || phaseRef.current === 'connecting') {
+          e.preventDefault();
+          toggleMute();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleMute]);
 
   // Clean up camera/mic tracks and signal remote hangup on browser tab close
   useEffect(() => {
@@ -740,13 +1325,22 @@ export const CallProvider = ({ children }) => {
     };
   }, [clearTimers, destroyPeer, stopMediaTracks]);
 
+  const retryAudioOnly = useCallback(() => {
+    const rec = callState.permissionRecovery;
+    if (!rec?.to) return;
+    dismissNotice();
+    startCall({ to: rec.to, peerName: rec.peerName, callType: 'audio' });
+  }, [callState.permissionRecovery, dismissNotice, startCall]);
+
   const value = {
     callState,
+    callMachineState: machineRef.current.status,
     localStream,
     remoteStream,
     startCall,
     acceptIncomingCall,
     declineIncomingCall,
+    toggleRingtoneMute,
     endCall,
     toggleMute,
     toggleCamera,
@@ -762,7 +1356,9 @@ export const CallProvider = ({ children }) => {
           callerName={callState.peerName}
           callType={callState.callType}
           countdown={callState.countdown}
-          onAccept={acceptIncomingCall}
+          isRingMuted={callState.isRingMuted}
+          onToggleRingMute={toggleRingtoneMute}
+          onAccept={() => acceptIncomingCall(false)}
           onDecline={declineIncomingCall}
         />
       )}
@@ -777,6 +1373,7 @@ export const CallProvider = ({ children }) => {
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
           onToggleAudioOnly={toggleAudioOnly}
+          onRetryAudioOnly={retryAudioOnly}
           onEndCall={endCall}
           onDismiss={dismissNotice}
         />

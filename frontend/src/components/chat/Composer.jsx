@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react';
-import { Paperclip, Mic, Square, Send, X, FileText, AlertCircle } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { Paperclip, Mic, Square, Send, X, FileText, AlertCircle, UploadCloud } from 'lucide-react';
 import { requestNotificationPermission } from '../../utils/browserNotifications';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
@@ -27,19 +27,58 @@ const formatFileSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+const ProgressRing = ({ percent = 0 }) => {
+  const radius = 7;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.min(100, Math.max(0, percent));
+  const offset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      aria-label={`Uploading ${clamped}%`}
+      style={{ flexShrink: 0, transform: 'rotate(-90deg)' }}
+    >
+      <circle cx="9" cy="9" r={radius} fill="none" stroke="rgba(11,15,14,0.16)" strokeWidth="2.4" />
+      <circle
+        cx="9"
+        cy="9"
+        r={radius}
+        fill="none"
+        stroke="#3fbf6a"
+        strokeWidth="2.4"
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+};
+
 /**
- * Pill message composer with file preview chips, size/type limits, upload progress, and voice notes.
+ * Pill message composer with draft autosave, drag-and-drop, progress rings, and voice notes.
  */
 const Composer = ({
   onSend,
   onSendVoice,
   onTyping,
   disabled,
-  uploadProgress = null
+  uploadProgress = null,
+  draftKey = ''
 }) => {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => {
+    if (!draftKey) return '';
+    try {
+      return localStorage.getItem(draftKey) || '';
+    } catch {
+      return '';
+    }
+  });
   const [files, setFiles] = useState([]);
   const [fileError, setFileError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
 
@@ -50,26 +89,50 @@ const Composer = ({
 
   const isUploading = Boolean(uploadProgress);
 
+  useEffect(() => {
+    if (!draftKey) {
+      setText('');
+      return;
+    }
+    try {
+      setText(localStorage.getItem(draftKey) || '');
+    } catch {
+      setText('');
+    }
+    setFileError('');
+  }, [draftKey]);
+
+  const persistDraft = (val) => {
+    if (!draftKey) return;
+    try {
+      if (val && val.length > 0) {
+        localStorage.setItem(draftKey, val);
+      } else {
+        localStorage.removeItem(draftKey);
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
   const handleTextChange = (e) => {
     const val = e.target.value;
     setText(val);
+    persistDraft(val);
     onTyping?.(val.trim().length > 0);
   };
 
-  const handlePickFiles = (e) => {
-    const picked = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (!picked.length) return;
-
+  const processIncomingFiles = (picked) => {
+    if (!picked?.length) return;
     setFileError('');
     const valid = [];
     for (const file of picked) {
       if (!isAllowedChatFile(file)) {
-        setFileError(`"${file.name}" is unsupported. Allowed: images, PDF, DOC, DOCX.`);
+        setFileError(`"${file.name}" is unsupported. Send a PDF, DOC, DOCX, or image (max 10 MB).`);
         continue;
       }
       if (file.size > MAX_FILE_BYTES) {
-        setFileError(`"${file.name}" exceeds the 10 MB size limit.`);
+        setFileError(`"${file.name}" is ${formatFileSize(file.size)} — max allowed size is 10 MB.`);
         continue;
       }
       valid.push(file);
@@ -87,16 +150,32 @@ const Composer = ({
     }
   };
 
+  const handlePickFiles = (e) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    processIncomingFiles(picked);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (disabled || isUploading) return;
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    processIncomingFiles(dropped);
+  };
+
   const handleSubmit = async () => {
     if (disabled || isUploading || (!text.trim() && files.length === 0)) return;
     requestNotificationPermission();
     const textToSend = text.trim();
     const filesToSend = files;
     setText('');
-    setFiles([]);
+    persistDraft('');
     setFileError('');
     onTyping?.(false);
     await onSend({ text: textToSend, files: filesToSend });
+    setFiles([]);
   };
 
   const handleKeyDown = (e) => {
@@ -132,7 +211,7 @@ const Composer = ({
       setRecording(true);
       timerRef.current = setInterval(() => setRecSeconds((s) => s + 1), 1000);
     } catch {
-      setFileError('Microphone permission denied or unavailable.');
+      setFileError('Microphone permission is blocked. Enable mic access in browser site settings.');
     }
   };
 
@@ -145,34 +224,42 @@ const Composer = ({
   const hasContent = text.trim().length > 0 || files.length > 0;
 
   return (
-    <div className="lr-composer-wrap">
+    <div
+      className={`lr-composer-wrap ${isDragging ? 'is-drag-over' : ''}`}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        if (!disabled && !isUploading) setIsDragging(true);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!disabled && !isUploading) setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        if (e.currentTarget === e.target) setIsDragging(false);
+      }}
+      onDrop={handleDrop}
+    >
+      {isDragging && (
+        <div className="lr-drop-banner" role="status">
+          <UploadCloud size={16} aria-hidden="true" />
+          <span>Drop PDF, image, or document here to encrypt &amp; attach (max 10 MB)</span>
+        </div>
+      )}
+
       {fileError && (
         <div className="lr-upload-error" role="alert">
           <AlertCircle size={14} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{fileError}</span>
           <button
             type="button"
+            className="lr-tap-target"
             onClick={() => setFileError('')}
             aria-label="Dismiss file error"
-            style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, display: 'flex', color: 'inherit' }}
+            style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'inherit' }}
           >
-            <X size={13} />
+            <X size={14} />
           </button>
-        </div>
-      )}
-
-      {uploadProgress && (
-        <div className="lr-upload-progress" role="status" aria-live="polite">
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 500 }}>
-            <span>{uploadProgress.label || 'Uploading attachment...'}</span>
-            <span>{uploadProgress.percent}%</span>
-          </div>
-          <div className="lr-upload-progress-track">
-            <div
-              className="lr-upload-progress-fill"
-              style={{ width: `${Math.min(100, Math.max(0, uploadProgress.percent))}%` }}
-            />
-          </div>
         </div>
       )}
 
@@ -180,28 +267,44 @@ const Composer = ({
         <div className="lr-chips-row">
           {files.map((file, idx) => (
             <span key={`${file.name}-${idx}`} className="lr-file-chip">
-              <FileText size={13} />
+              {isUploading ? <ProgressRing percent={uploadProgress.percent} /> : <FileText size={13} />}
               <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {file.name}
               </span>
-              <span style={{ opacity: 0.65, fontSize: '11px' }}>({formatFileSize(file.size)})</span>
-              <button
-                type="button"
-                onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                aria-label={`Remove ${file.name}`}
-                style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, display: 'flex' }}
-              >
-                <X size={13} />
-              </button>
+              <span style={{ opacity: 0.65, fontSize: '11px' }}>
+                {isUploading ? `${uploadProgress.percent}%` : `(${formatFileSize(file.size)})`}
+              </span>
+              {!isUploading && (
+                <button
+                  type="button"
+                  onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={`Remove ${file.name}`}
+                  style={{ border: 'none', background: 'none', cursor: 'pointer', minWidth: '28px', minHeight: '28px', padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </span>
           ))}
+        </div>
+      )}
+
+      {uploadProgress && files.length === 0 && (
+        <div className="lr-upload-progress" role="status" aria-live="polite">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', fontWeight: 500, gap: '8px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <ProgressRing percent={uploadProgress.percent} />
+              {uploadProgress.label || 'Encrypting & uploading...'}
+            </span>
+            <span>{uploadProgress.percent}%</span>
+          </div>
         </div>
       )}
 
       <div className="lr-composer-bar">
         <button
           type="button"
-          className="lr-header-icon-btn"
+          className="lr-header-icon-btn lr-tap-target"
           onClick={() => fileRef.current?.click()}
           disabled={disabled || isUploading}
           aria-label="Attach files"
@@ -221,8 +324,8 @@ const Composer = ({
         <textarea
           rows={1}
           className="lr-composer-input"
-          placeholder={recording ? `Recording voice note... ${recSeconds}s` : 'Write a Message'}
-          aria-label="Write a Message"
+          placeholder={recording ? `Recording voice note... ${recSeconds}s` : 'Write a message (Enter to send, Shift+Enter for newline)'}
+          aria-label="Write a message"
           value={text}
           disabled={disabled || recording || isUploading}
           onChange={handleTextChange}
@@ -232,18 +335,18 @@ const Composer = ({
         {hasContent ? (
           <button
             type="button"
-            className="lr-composer-send"
+            className="lr-composer-send lr-tap-target"
             onClick={handleSubmit}
             disabled={disabled || isUploading}
             aria-label="Send message"
-            title="Send message"
+            title="Send message (Enter)"
           >
             <Send size={17} />
           </button>
         ) : recording ? (
           <button
             type="button"
-            className="lr-composer-send is-recording"
+            className="lr-composer-send is-recording lr-tap-target"
             onClick={stopRecording}
             aria-label="Stop and send voice recording"
             title="Stop & send voice note"
@@ -253,7 +356,7 @@ const Composer = ({
         ) : (
           <button
             type="button"
-            className="lr-composer-send"
+            className="lr-composer-send lr-tap-target"
             onClick={startRecording}
             disabled={disabled || isUploading}
             aria-label="Record voice message"

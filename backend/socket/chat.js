@@ -3,12 +3,25 @@ import { isUserOnline } from './presence.js';
 import { isValidId, getConversationId, sanitizeText, canCommunicate } from './authz.js';
 
 const ALLOWED_TYPES = new Set(['text', 'voice', 'summary', 'attachments', 'appointment', 'call']);
-const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument'];
+const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument', 'application/octet-stream'];
 const MAX_PLAIN_LEN = 2000;
-const MAX_E2EE_LEN = 8000;
+const MAX_E2EE_LEN = 24000;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 10 * 1000;
+
+const isSafeMediaUrl = (rawUrl) => {
+  if (typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/uploads/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && parsed.hostname === 'localhost');
+  } catch {
+    return false;
+  }
+};
 
 const validateAttachments = (attachments) => {
   if (!Array.isArray(attachments)) return [];
@@ -16,8 +29,8 @@ const validateAttachments = (attachments) => {
     throw new Error('Too many attachments (max 10)');
   }
   return attachments.map((item) => {
-    if (!item || typeof item.url !== 'string' || !item.url.trim()) {
-      throw new Error('Invalid attachment URL');
+    if (!item || !isSafeMediaUrl(item.url)) {
+      throw new Error('Invalid or unsafe attachment URL');
     }
     const mime = String(item.mimeType || 'application/octet-stream');
     const allowed = ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix));
@@ -69,6 +82,11 @@ export const registerChatHandlers = (io, socket) => {
         return ack?.({ ok: false, error: 'Message text cannot be empty' });
       }
 
+      const cleanAudioUrl =
+        typeof payload.audioUrl === 'string' && isSafeMediaUrl(payload.audioUrl)
+          ? payload.audioUrl.trim()
+          : null;
+
       const conversationId = getConversationId(from, to);
       const status = isUserOnline(to) ? 'delivered' : 'sent';
       const saved = await Message.create({
@@ -77,7 +95,7 @@ export const registerChatHandlers = (io, socket) => {
         receiver: to,
         type: msgType,
         message: cleanText,
-        audioUrl: typeof payload.audioUrl === 'string' ? payload.audioUrl : null,
+        audioUrl: cleanAudioUrl,
         duration: Number(payload.duration) || 0,
         stats: Array.isArray(payload.stats) ? payload.stats.slice(0, 3) : [],
         attachments,

@@ -2,6 +2,7 @@ import express from 'express';
 import Call from '../models/Call.js';
 import User from '../models/user.js';
 import { protect } from '../middleware/authMiddleware.js';
+import { isValidId, canCommunicate } from '../socket/authz.js';
 
 const router = express.Router();
 
@@ -11,30 +12,36 @@ const router = express.Router();
 router.post('/log-start', protect, async (req, res) => {
   try {
     const { receiverId, roomId, callType } = req.body;
-    const callerId = req.user._id || req.user.id;
+    const callerId = (req.user._id || req.user.id).toString();
 
-    if (!receiverId || !roomId) {
-      return res.status(400).json({ message: "receiverId and roomId are required." });
+    if (!receiverId || !isValidId(receiverId) || !roomId) {
+      return res.status(400).json({ message: "Valid receiverId and roomId are required." });
+    }
+
+    if (!(await canCommunicate(callerId, receiverId))) {
+      return res.status(403).json({ message: "Not authorized to call this user." });
     }
 
     // Check if a call record for this roomId already exists
-    let call = await Call.findOne({ roomId });
+    let call = await Call.findOne({ roomId: String(roomId) });
     if (!call) {
       call = new Call({
         caller: callerId,
         receiver: receiverId,
-        roomId,
-        callType: callType || 'video',
+        roomId: String(roomId),
+        callType: callType === 'audio' ? 'audio' : 'video',
         status: 'ongoing',
         startTime: new Date()
       });
       await call.save();
+    } else if (call.caller.toString() !== callerId && call.receiver.toString() !== callerId) {
+      return res.status(403).json({ message: "Not authorized for this call room." });
     }
 
-    res.status(201).json({ message: "Call logged as started", call });
+    return res.status(201).json({ message: "Call logged as started", call });
   } catch (error) {
-    console.error("Call start log error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Call start log error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
@@ -44,14 +51,19 @@ router.post('/log-start', protect, async (req, res) => {
 router.post('/log-end', protect, async (req, res) => {
   try {
     const { roomId, status } = req.body;
+    const myId = (req.user._id || req.user.id).toString();
 
     if (!roomId) {
       return res.status(400).json({ message: "roomId is required." });
     }
 
-    const call = await Call.findOne({ roomId }).sort({ createdAt: -1 });
+    const call = await Call.findOne({ roomId: String(roomId) }).sort({ createdAt: -1 });
     if (!call) {
       return res.status(404).json({ message: "Call record not found." });
+    }
+
+    if (call.caller.toString() !== myId && call.receiver.toString() !== myId) {
+      return res.status(403).json({ message: "Not authorized to update this call record." });
     }
 
     const endTime = new Date();
@@ -60,14 +72,17 @@ router.post('/log-end', protect, async (req, res) => {
     // Calculate duration in seconds
     const diffMs = endTime - new Date(call.startTime);
     call.duration = Math.max(0, Math.round(diffMs / 1000));
-    call.status = status || (call.duration > 5 ? 'completed' : 'missed');
+    const allowedStatuses = ['completed', 'missed', 'rejected', 'declined'];
+    call.status = allowedStatuses.includes(status)
+      ? status
+      : (call.duration > 5 ? 'completed' : 'missed');
 
     await call.save();
 
-    res.json({ message: "Call logged as ended", call });
+    return res.json({ message: "Call logged as ended", call });
   } catch (error) {
-    console.error("Call end log error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Call end log error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
@@ -85,10 +100,10 @@ router.get('/history', protect, async (req, res) => {
       .populate('receiver', 'name email role profilePic specialization')
       .sort({ createdAt: -1 });
 
-    res.json(calls);
+    return res.json(calls);
   } catch (error) {
-    console.error("Call history error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Call history error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
@@ -110,7 +125,7 @@ router.get('/stats', protect, async (req, res) => {
     const videoCalls = calls.filter(c => c.callType === 'video').length;
     const audioCalls = calls.filter(c => c.callType === 'audio').length;
 
-    res.json({
+    return res.json({
       totalCalls,
       completedCalls: completedCalls.length,
       totalMinutes,
@@ -118,8 +133,8 @@ router.get('/stats', protect, async (req, res) => {
       audioCalls
     });
   } catch (error) {
-    console.error("Call stats error:", error);
-    res.status(500).json({ message: "Server Error", error: error.message });
+    console.error("Call stats error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 

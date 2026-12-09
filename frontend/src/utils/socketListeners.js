@@ -1,5 +1,6 @@
 import {
   setConnectionStatus,
+  socketTransition,
   handlePresenceList,
   handlePresenceUpdate,
   handleTypingUpdate,
@@ -8,9 +9,12 @@ import {
   handleMessagesRead
 } from '../store/chatSlice';
 
+export const canMarkConversationRead = () =>
+  typeof document !== 'undefined' && !document.hidden && document.hasFocus();
+
 /**
  * Binds real-time Socket.io events to the Redux chat store.
- * Returns an unsubscribe cleanup function.
+ * Enforces Socket and Read-Receipt rules cleanly.
  */
 export const bindChatSocketListeners = ({
   socket,
@@ -21,20 +25,27 @@ export const bindChatSocketListeners = ({
 }) => {
   if (!socket) return () => {};
 
-  dispatch(setConnectionStatus(socket.connected ? 'connected' : 'connecting'));
+  if (socket.connected) {
+    dispatch(socketTransition({ type: 'CONNECT_SUCCESS' }));
+  } else {
+    dispatch(setConnectionStatus('connecting'));
+  }
 
   const onConnect = () => {
-    dispatch(setConnectionStatus('connected'));
+    dispatch(socketTransition({ type: 'CONNECT_SUCCESS' }));
     onReconnectFlush?.();
   };
   const onDisconnect = () => {
-    dispatch(setConnectionStatus('reconnecting'));
+    dispatch(socketTransition({ type: 'DISCONNECT' }));
   };
   const onReconnectAttempt = () => {
-    dispatch(setConnectionStatus('reconnecting'));
+    dispatch(socketTransition({ type: 'RECONNECT_ATTEMPT' }));
   };
   const onConnectError = () => {
-    dispatch(setConnectionStatus('reconnecting'));
+    dispatch(socketTransition({ type: 'CONNECT_ERROR' }));
+  };
+  const onReconnectFailed = () => {
+    dispatch(socketTransition({ type: 'RETRIES_EXHAUSTED' }));
   };
   const onPresenceList = (ids) => dispatch(handlePresenceList(ids));
   const onPresence = (data) => dispatch(handlePresenceUpdate(data));
@@ -46,12 +57,12 @@ export const bindChatSocketListeners = ({
     dispatch(receiveNewMessage({ message, currentUserId }));
     const senderId = String(message.senderId || message.sender || '');
     const activePeerId = getSelectedPeerId?.();
-    if (activePeerId && senderId === String(activePeerId)) {
+    if (activePeerId && senderId === String(activePeerId) && canMarkConversationRead()) {
       socket.emit('message:read', {
         conversationId: message.conversationId,
         peerId: senderId
       });
-    } else if (message._id) {
+    } else if (message._id && senderId !== String(currentUserId)) {
       socket.emit('message:delivered', { messageId: message._id });
     }
   };
@@ -60,6 +71,7 @@ export const bindChatSocketListeners = ({
   socket.on('disconnect', onDisconnect);
   socket.on('connect_error', onConnectError);
   socket.io?.on('reconnect_attempt', onReconnectAttempt);
+  socket.io?.on('reconnect_failed', onReconnectFailed);
   socket.on('presence:list', onPresenceList);
   socket.on('presence', onPresence);
   socket.on('typing', onTyping);
@@ -72,6 +84,7 @@ export const bindChatSocketListeners = ({
     socket.off('disconnect', onDisconnect);
     socket.off('connect_error', onConnectError);
     socket.io?.off('reconnect_attempt', onReconnectAttempt);
+    socket.io?.off('reconnect_failed', onReconnectFailed);
     socket.off('presence:list', onPresenceList);
     socket.off('presence', onPresence);
     socket.off('typing', onTyping);

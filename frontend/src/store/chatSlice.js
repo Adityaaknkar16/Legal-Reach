@@ -1,9 +1,16 @@
 import { createSlice } from '@reduxjs/toolkit';
+import {
+  createInitialSocketState,
+  socketReducer,
+  MESSAGE_STATES,
+  transitionMessageStatus
+} from '../state';
 
 const getConvKey = (a, b) => [String(a), String(b)].sort().join('_');
 
 const initialState = {
-  connectionStatus: 'disconnected',
+  connectionStatus: 'connecting',
+  socketState: createInitialSocketState(),
   conversations: [],
   selectedPeerId: null,
   messagesByConv: {},
@@ -20,6 +27,11 @@ const chatSlice = createSlice({
   reducers: {
     setConnectionStatus: (state, action) => {
       state.connectionStatus = action.payload;
+    },
+    socketTransition: (state, action) => {
+      const next = socketReducer(state.socketState, action.payload);
+      state.socketState = next;
+      state.connectionStatus = next.status;
     },
     setConversations: (state, action) => {
       state.conversations = action.payload.map((conv) => ({
@@ -55,6 +67,15 @@ const chatSlice = createSlice({
         c._id === peerId ? { ...c, pinned: !c.pinned } : c
       );
     },
+    setConversationArchived: (state, action) => {
+      const { peerId, archived } = action.payload;
+      state.conversations = state.conversations.map((c) =>
+        c._id === peerId ? { ...c, archived: Boolean(archived) } : c
+      );
+      if (archived && state.selectedPeerId === peerId) {
+        state.selectedPeerId = null;
+      }
+    },
     setInitialMessages: (state, action) => {
       const { conversationId, messages, nextCursor, hasMore } = action.payload;
       state.messagesByConv[conversationId] = messages;
@@ -89,28 +110,75 @@ const chatSlice = createSlice({
     },
     addOptimisticMessage: (state, action) => {
       const { conversationId, message } = action.payload;
+      const sendingMessage = {
+        ...message,
+        status: MESSAGE_STATES.SENDING,
+        sendFailed: false
+      };
       const list = state.messagesByConv[conversationId] || [];
-      state.messagesByConv[conversationId] = [...list, message];
+      state.messagesByConv[conversationId] = [...list, sendingMessage];
       state.conversations = state.conversations.map((c) =>
-        c.conversationId === conversationId || c._id === message.receiver
-          ? { ...c, lastMessage: message }
+        c.conversationId === conversationId || c._id === sendingMessage.receiver
+          ? { ...c, lastMessage: sendingMessage }
           : c
+      );
+    },
+    markMessageRetrying: (state, action) => {
+      const { conversationId, tempId } = action.payload;
+      const list = state.messagesByConv[conversationId] || [];
+      state.messagesByConv[conversationId] = list.map((m) =>
+        m.tempId === tempId || m._id === tempId
+          ? {
+              ...m,
+              status: transitionMessageStatus(m.status, 'RETRY'),
+              sendFailed: false
+            }
+          : m
       );
     },
     confirmMessageSent: (state, action) => {
       const { conversationId, tempId, message } = action.payload;
       const list = state.messagesByConv[conversationId] || [];
-      state.messagesByConv[conversationId] = list.map((m) =>
-        m.tempId === tempId || m._id === tempId ? { ...message, sendFailed: false } : m
-      );
+      state.messagesByConv[conversationId] = list.map((m) => {
+        if (m.tempId !== tempId && m._id !== tempId) return m;
+        const targetStatus =
+          message.status === MESSAGE_STATES.DELIVERED
+            ? transitionMessageStatus(m.status, 'MARK_DELIVERED')
+            : message.status === MESSAGE_STATES.READ
+              ? transitionMessageStatus(m.status, 'MARK_READ')
+              : transitionMessageStatus(m.status, 'ACK_SENT');
+        return { ...message, status: targetStatus, sendFailed: false };
+      });
       state.pendingQueue = state.pendingQueue.filter((item) => item.tempId !== tempId);
     },
     markMessageFailed: (state, action) => {
       const { conversationId, tempId } = action.payload;
       const list = state.messagesByConv[conversationId] || [];
       state.messagesByConv[conversationId] = list.map((m) =>
-        m.tempId === tempId || m._id === tempId ? { ...m, sendFailed: true } : m
+        m.tempId === tempId || m._id === tempId
+          ? {
+              ...m,
+              status: transitionMessageStatus(m.status, 'ACK_FAILED'),
+              sendFailed: true
+            }
+          : m
       );
+    },
+    removeMessageById: (state, action) => {
+      const { conversationId, messageId } = action.payload;
+      const list = state.messagesByConv[conversationId] || [];
+      state.messagesByConv[conversationId] = list.filter(
+        (m) => m._id !== messageId && m.tempId !== messageId
+      );
+    },
+    restoreMessageAt: (state, action) => {
+      const { conversationId, message, index } = action.payload;
+      const list = state.messagesByConv[conversationId] || [];
+      if (list.some((m) => m._id && m._id === message._id)) return;
+      const next = [...list];
+      const safeIndex = Math.max(0, Math.min(next.length, index ?? next.length));
+      next.splice(safeIndex, 0, message);
+      state.messagesByConv[conversationId] = next;
     },
     enqueuePendingMessage: (state, action) => {
       const item = action.payload;
@@ -138,6 +206,7 @@ const chatSlice = createSlice({
         c._id === peerId
           ? {
               ...c,
+              archived: false,
               lastMessage: message,
               unreadCount: isActivePeer || senderId === String(currentUserId)
                 ? 0
@@ -183,19 +252,29 @@ const chatSlice = createSlice({
       const list = state.messagesByConv[conversationId];
       if (!list) return;
       state.messagesByConv[conversationId] = list.map((m) =>
-        m._id === messageId && m.status === 'sent' ? { ...m, status: 'delivered' } : m
+        m._id === messageId
+          ? { ...m, status: transitionMessageStatus(m.status, 'MARK_DELIVERED') }
+          : m
       );
     },
     handleMessagesRead: (state, action) => {
       const { conversationId, readerId } = action.payload || {};
       if (conversationId && state.messagesByConv[conversationId]) {
         state.messagesByConv[conversationId] = state.messagesByConv[conversationId].map((m) =>
-          String(m.receiver) === String(readerId) ? { ...m, status: 'read' } : m
+          String(m.receiver) === String(readerId)
+            ? { ...m, status: transitionMessageStatus(m.status, 'MARK_READ') }
+            : m
         );
       }
       state.conversations = state.conversations.map((c) =>
         c._id === readerId && c.lastMessage
-          ? { ...c, lastMessage: { ...c.lastMessage, status: 'read' } }
+          ? {
+              ...c,
+              lastMessage: {
+                ...c.lastMessage,
+                status: transitionMessageStatus(c.lastMessage.status, 'MARK_READ')
+              }
+            }
           : c
       );
     },
@@ -215,16 +294,21 @@ const chatSlice = createSlice({
 
 export const {
   setConnectionStatus,
+  socketTransition,
   setConversations,
   upsertConversationPeer,
   selectPeer,
   togglePinConversation,
+  setConversationArchived,
   setInitialMessages,
   prependOlderMessages,
   setPaginationState,
   addOptimisticMessage,
+  markMessageRetrying,
   confirmMessageSent,
   markMessageFailed,
+  removeMessageById,
+  restoreMessageAt,
   enqueuePendingMessage,
   removePendingMessage,
   receiveNewMessage,

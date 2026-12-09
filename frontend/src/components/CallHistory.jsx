@@ -11,11 +11,11 @@ import {
   Clock, 
   Calendar, 
   MessageSquare,
-  Shield,
   Activity
 } from 'lucide-react';
 import { CallHistorySkeleton } from './Skeleton';
 import { API_URL } from '../config/env';
+import { useCall } from '../context/useCall';
 import './CallHistory.css';
 
 const CallHistory = ({ currentUserId }) => {
@@ -30,6 +30,7 @@ const CallHistory = ({ currentUserId }) => {
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState('all');
   const navigate = useNavigate();
+  const { startCall } = useCall();
 
   const token = localStorage.getItem('token');
   const user = useMemo(() => {
@@ -75,8 +76,11 @@ const CallHistory = ({ currentUserId }) => {
 
   const handleCallBack = (participant, type) => {
     if (!participant?._id) return;
-    const roomId = `${type}_${user._id}_${participant._id}_${Date.now()}`;
-    navigate(`/voice-call?roomId=${roomId}&receiverId=${participant._id}&userName=${encodeURIComponent(user.name)}&callType=${type}`);
+    startCall({
+      to: participant._id,
+      peerName: participant.name || 'Consultation Peer',
+      callType: type === 'audio' ? 'audio' : 'video'
+    });
   };
 
   const filteredCalls = calls.filter(call => {
@@ -231,14 +235,18 @@ const CallHistory = ({ currentUserId }) => {
                 {/* Quick Actions */}
                 <div className="call-item-actions">
                   <button 
+                    type="button"
                     onClick={() => handleCallBack(otherParticipant, call.callType)}
+                    disabled={!otherParticipant?._id}
                     className="btn-call-again"
                     title={`Call again via ${call.callType}`}
                   >
                     {call.callType === 'video' ? <Video size={15} /> : <Phone size={15} />} Call
                   </button>
                   <button 
-                    onClick={() => navigate(`/chat?receiverId=${otherParticipant?._id}&receiverName=${encodeURIComponent(otherParticipant?.name || 'User')}`)}
+                    type="button"
+                    onClick={() => otherParticipant?._id && navigate(`/chat?receiverId=${otherParticipant._id}&receiverName=${encodeURIComponent(otherParticipant.name || 'User')}`)}
+                    disabled={!otherParticipant?._id}
                     className="btn-open-chat"
                     title="Open message thread"
                   >

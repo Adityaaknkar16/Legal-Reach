@@ -86,9 +86,91 @@
   color: #8e9892;
   cursor: pointer;
   padding: 2px;
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
 }
 
 .lr-toast-close:hover {
   color: #ffffff;
+}
+
+.lr-undo-snackbar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 9600;
+  min-width: 290px;
+  max-width: min(460px, calc(100vw - 24px));
+  background: #0b0f0e;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 8px 10px 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 20px 44px rgba(11, 15, 14, 0.3);
+  overflow: hidden;
+  animation: lrUndoIn var(--lr-duration-toast, 220ms) var(--lr-ease-standard, ease-out);
+}
+
+.lr-undo-message {
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.lr-undo-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #3fbf6a;
+  color: #0b0f0e;
+  border: none;
+  border-radius: 10px;
+  padding: 0 14px;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lr-undo-action-btn:hover {
+  filter: brightness(1.06);
+}
+
+.lr-undo-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: #3fbf6a;
+  transform-origin: left center;
+  animation-name: lrUndoCountdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes lrUndoIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes lrUndoCountdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }

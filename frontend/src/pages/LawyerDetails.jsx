@@ -20,11 +20,19 @@ import {
   MessageSquare,
   Scale
 } from 'lucide-react';
-import { LawyerDetailsSkeleton } from '../components/Skeleton';
+import { LawyerDetailsSkeleton, SkeletonBox } from '../components/Skeleton';
 import CalendarPicker from '../components/common/CalendarPicker';
 import { API_URL } from '../config/env';
 import { useCall } from '../context/useCall';
+import { downloadConsultationIcs } from '../utils/icsExport';
 import './LawyerDetails.css';
+
+const LAST_MODE_KEY = 'lr_last_consultation_mode';
+const CONSULTATION_MODES = [
+  { value: 'video', label: 'Video Call' },
+  { value: 'audio', label: 'Voice Call' },
+  { value: 'in-person', label: 'In-Person' }
+];
 
 const TIME_SLOTS = [
   { value: '10:00 AM', label: '10:00 AM – 11:00 AM' },
@@ -53,6 +61,18 @@ const LawyerDetails = () => {
   const [booking, setBooking] = useState(false);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [mode, setMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LAST_MODE_KEY);
+      return ['video', 'audio', 'in-person'].includes(saved) ? saved : 'video';
+    } catch {
+      return 'video';
+    }
+  });
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({ date: '', time: '' });
+  const [bookingReceipt, setBookingReceipt] = useState(null);
 
   const currentUser = getStoredUser();
   const currentUserId = currentUser?._id || '';
@@ -90,6 +110,58 @@ const LawyerDetails = () => {
   useEffect(() => {
     fetchLawyerDetails();
   }, [fetchLawyerDetails]);
+
+  useEffect(() => {
+    if (!lawyer?._id || !date) {
+      setBookedSlots([]);
+      setLoadingAvailability(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setLoadingAvailability(true);
+    axios
+      .get(`${API_URL}/api/appointments/availability/${lawyer._id}?date=${encodeURIComponent(date)}`)
+      .then((res) => {
+        if (cancelled) return;
+        const slots = Array.isArray(res.data?.bookedSlots) ? res.data.bookedSlots : [];
+        setBookedSlots(slots);
+        setTime((prevTime) => (slots.includes(prevTime) ? '' : prevTime));
+      })
+      .catch(() => {
+        if (!cancelled) setBookedSlots([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAvailability(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lawyer?._id, date]);
+
+  const handleModeChange = (nextMode) => {
+    setMode(nextMode);
+    try {
+      localStorage.setItem(LAST_MODE_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const validateFieldOnBlur = (fieldName) => {
+    if (fieldName === 'date' && !date) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        date: 'Choose a consultation date from the calendar before picking a time.'
+      }));
+    } else if (fieldName === 'time' && !time) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        time: 'Select an available time slot (e.g., 10:00 AM – 11:00 AM).'
+      }));
+    }
+  };
 
   const handleConnect = async () => {
     if (!currentUser || !token) {
@@ -137,9 +209,13 @@ const LawyerDetails = () => {
     }
 
     if (!date || !time) {
+      setFieldErrors({
+        date: !date ? 'Select a consultation date from the calendar.' : '',
+        time: !time ? 'Pick an available time slot to continue.' : ''
+      });
       setStatusMessage({
         type: 'error',
-        text: 'Please select both a consultation date and time slot.'
+        text: 'Please choose both a consultation date and an available time slot.'
       });
       return;
     }
@@ -147,19 +223,24 @@ const LawyerDetails = () => {
     try {
       setBooking(true);
       setStatusMessage({ type: '', text: '' });
+      setFieldErrors({ date: '', time: '' });
       await axios.post(
         `${API_URL}/api/appointments/book`,
-        { lawyerId: lawyer._id, date, time },
+        { lawyerId: lawyer._id, date, time, mode },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
+      setBookingReceipt({
+        lawyerName: lawyer.name,
+        date,
+        time,
+        mode,
+        officeAddress: lawyer.officeAddress || ''
+      });
       setStatusMessage({
         type: 'success',
-        text: 'Consultation booked successfully! Redirecting to your dashboard...'
+        text: 'Consultation booked! Download a calendar invite or open your dashboard.'
       });
-      setTimeout(() => {
-        navigate('/user-dashboard');
-      }, 1600);
     } catch (error) {
       console.error('Booking error:', error);
       setStatusMessage({
@@ -424,60 +505,166 @@ const LawyerDetails = () => {
               </p>
             </div>
 
-            <form onSubmit={handleBooking} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="lr-booking-field">
-                <label htmlFor="lr-booking-date">
-                  <Calendar size={14} /> Select Date
-                </label>
-                <CalendarPicker
-                  id="lr-booking-date"
-                  value={date}
-                  minDate={todayIso}
-                  onChange={setDate}
-                />
-              </div>
+            {bookingReceipt ? (
+              <div className="lr-booking-success-card" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#166534', fontWeight: 700, fontSize: '15px' }}>
+                  <CheckCircle2 size={18} /> Slot Reserved
+                </div>
+                <p style={{ margin: '6px 0 12px', fontSize: '13.5px', color: '#3f4a44', lineHeight: 1.5 }}>
+                  Requested a <strong>{bookingReceipt.mode === 'audio' ? 'Voice Call' : bookingReceipt.mode === 'in-person' ? 'In-Person' : 'Video Call'}</strong> with{' '}
+                  <strong>{bookingReceipt.lawyerName}</strong> on <strong>{bookingReceipt.date}</strong> at{' '}
+                  <strong>{bookingReceipt.time}</strong>.
+                </p>
 
-              <div className="lr-booking-field">
-                <label>
-                  <Clock size={14} /> Select Time Slot
-                </label>
-                <div className="lr-slot-pills" role="radiogroup" aria-label="Consultation time slots">
-                  {TIME_SLOTS.map((slot) => {
-                    const selected = time === slot.value;
-                    return (
-                      <button
-                        key={slot.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        className={`lr-slot-pill ${selected ? 'is-selected' : ''}`}
-                        onClick={() => setTime(slot.value)}
-                      >
-                        <span>{slot.label}</span>
-                        {selected && <CheckCircle2 size={15} />}
-                      </button>
-                    );
-                  })}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="lr-confirm-booking-btn lr-tap-target"
+                    onClick={() =>
+                      downloadConsultationIcs({
+                        lawyerName: bookingReceipt.lawyerName,
+                        dateIso: bookingReceipt.date,
+                        slotValue: bookingReceipt.time,
+                        mode: bookingReceipt.mode,
+                        officeAddress: bookingReceipt.officeAddress
+                      })
+                    }
+                  >
+                    <Calendar size={15} /> Add to calendar (.ics)
+                  </button>
+                  <button
+                    type="button"
+                    className="lr-slot-pill lr-tap-target"
+                    style={{ justifyContent: 'center', fontWeight: 600 }}
+                    onClick={() => navigate('/user-dashboard')}
+                  >
+                    Go to my consultations
+                  </button>
+                  <button
+                    type="button"
+                    className="lr-slot-pill lr-tap-target"
+                    style={{ justifyContent: 'center' }}
+                    onClick={() => setBookingReceipt(null)}
+                  >
+                    Book another slot
+                  </button>
                 </div>
               </div>
+            ) : (
+              <form onSubmit={handleBooking} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div className="lr-booking-field">
+                  <label>Consultation Mode</label>
+                  <div className="lr-mode-pills" role="radiogroup" aria-label="Consultation mode">
+                    {CONSULTATION_MODES.map((m) => {
+                      const active = mode === m.value;
+                      return (
+                        <button
+                          key={m.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`lr-mode-pill lr-tap-target ${active ? 'is-selected' : ''}`}
+                          onClick={() => handleModeChange(m.value)}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              <button
-                type="submit"
-                className="lr-confirm-booking-btn"
-                disabled={booking || isSelfProfile}
-              >
-                <Calendar size={16} />
-                {isSelfProfile
-                  ? 'Your Own Profile'
-                  : booking
-                    ? 'Booking Slot...'
-                    : 'Confirm Booking'}
-              </button>
+                <div
+                  className="lr-booking-field"
+                  onBlur={() => validateFieldOnBlur('date')}
+                >
+                  <label htmlFor="lr-booking-date">
+                    <Calendar size={14} /> Select Date
+                  </label>
+                  <CalendarPicker
+                    id="lr-booking-date"
+                    value={date}
+                    minDate={todayIso}
+                    onChange={(nextIso) => {
+                      setDate(nextIso);
+                      setFieldErrors((prev) => ({ ...prev, date: '' }));
+                    }}
+                  />
+                  {fieldErrors.date && (
+                    <div className="lr-inline-field-error" role="alert">
+                      {fieldErrors.date}
+                    </div>
+                  )}
+                </div>
 
-              <p className="lr-booking-footnote">
-                Appointments sync immediately to your dashboard and notify the advocate.
-              </p>
-            </form>
+                <div
+                  className="lr-booking-field"
+                  onBlur={() => validateFieldOnBlur('time')}
+                >
+                  <label>
+                    <Clock size={14} /> Select Time Slot
+                  </label>
+                  {loadingAvailability ? (
+                    <div className="lr-slot-pills" aria-busy="true" aria-label="Checking slot availability">
+                      <SkeletonBox width="100%" height="44px" />
+                      <SkeletonBox width="100%" height="44px" />
+                      <SkeletonBox width="100%" height="44px" />
+                    </div>
+                  ) : (
+                    <div className="lr-slot-pills" role="radiogroup" aria-label="Consultation time slots">
+                      {TIME_SLOTS.map((slot) => {
+                        const isBooked = bookedSlots.includes(slot.value);
+                        const selected = time === slot.value && !isBooked;
+                        return (
+                          <button
+                            key={slot.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={isBooked}
+                            className={`lr-slot-pill lr-tap-target ${selected ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              setTime(slot.value);
+                              setFieldErrors((prev) => ({ ...prev, time: '' }));
+                            }}
+                          >
+                            <span>{slot.label}</span>
+                            {isBooked ? (
+                              <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#991b1b' }}>
+                                Booked
+                              </span>
+                            ) : selected ? (
+                              <CheckCircle2 size={15} />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {fieldErrors.time && (
+                    <div className="lr-inline-field-error" role="alert">
+                      {fieldErrors.time}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  className="lr-confirm-booking-btn lr-tap-target"
+                  disabled={booking || isSelfProfile}
+                >
+                  <Calendar size={16} />
+                  {isSelfProfile
+                    ? 'Your Own Profile'
+                    : booking
+                      ? 'Booking Slot...'
+                      : 'Confirm Booking'}
+                </button>
+
+                <p className="lr-booking-footnote">
+                  Appointments sync immediately to your dashboard and notify the advocate.
+                </p>
+              </form>
+            )}
           </aside>
         </div>
       </div>

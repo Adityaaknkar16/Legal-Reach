@@ -1,6 +1,12 @@
 import mongoose from 'mongoose';
 import { encryptField, decryptField } from '../utils/cryptoUtils.js';
 
+const encryptedString = {
+  type: String,
+  set: encryptField,
+  get: decryptField
+};
+
 const appointmentSchema = new mongoose.Schema({
   client: { 
     type: mongoose.Schema.Types.ObjectId, 
@@ -13,11 +19,11 @@ const appointmentSchema = new mongoose.Schema({
     required: true 
   },
   date: { 
-    type: String, 
+    ...encryptedString,
     required: true 
   },
   time: { 
-    type: String, 
+    ...encryptedString,
     required: true 
   },
   notes: { 
@@ -25,6 +31,11 @@ const appointmentSchema = new mongoose.Schema({
     default: '',
     set: encryptField,
     get: decryptField
+  },
+  mode: {
+    type: String,
+    enum: ['video', 'audio', 'in-person'],
+    default: 'video'
   },
   status: { 
     type: String, 

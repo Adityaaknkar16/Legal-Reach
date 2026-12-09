@@ -1,0 +1,108 @@
+export const CALL_STATES = {
+  IDLE: 'idle',
+  CALLING: 'calling',
+  RINGING: 'ringing',
+  CONNECTED: 'connected',
+  RECONNECTING: 'reconnecting',
+  ENDED: 'ended',
+  REJECTED: 'rejected',
+  BUSY: 'busy',
+  NO_ANSWER: 'no-answer'
+};
+
+export const ACTIVE_CALL_STATES = new Set([
+  CALL_STATES.CALLING,
+  CALL_STATES.RINGING,
+  CALL_STATES.CONNECTED,
+  CALL_STATES.RECONNECTING
+]);
+
+export const CALL_RING_TIMEOUT_MS = 30000;
+
+const RESTARTABLE_TERMINAL = {
+  START_CALL: CALL_STATES.CALLING,
+  INCOMING_INVITE: CALL_STATES.RINGING,
+  RESET: CALL_STATES.IDLE
+};
+
+const CALL_TRANSITIONS = {
+  [CALL_STATES.IDLE]: {
+    START_CALL: CALL_STATES.CALLING,
+    INCOMING_INVITE: CALL_STATES.RINGING,
+    RESET: CALL_STATES.IDLE
+  },
+  [CALL_STATES.CALLING]: {
+    PEER_RINGING: CALL_STATES.RINGING,
+    ANSWERED: CALL_STATES.CONNECTED,
+    CONNECTED: CALL_STATES.CONNECTED,
+    REJECTED: CALL_STATES.REJECTED,
+    BUSY: CALL_STATES.BUSY,
+    TIMEOUT: CALL_STATES.NO_ANSWER,
+    HANGUP: CALL_STATES.ENDED,
+    ERROR: CALL_STATES.ENDED,
+    RESET: CALL_STATES.IDLE
+  },
+  [CALL_STATES.RINGING]: {
+    ACCEPT: CALL_STATES.CONNECTED,
+    ANSWERED: CALL_STATES.CONNECTED,
+    CONNECTED: CALL_STATES.CONNECTED,
+    DECLINE: CALL_STATES.REJECTED,
+    REJECTED: CALL_STATES.REJECTED,
+    BUSY: CALL_STATES.BUSY,
+    TIMEOUT: CALL_STATES.NO_ANSWER,
+    HANGUP: CALL_STATES.ENDED,
+    ERROR: CALL_STATES.ENDED,
+    RESET: CALL_STATES.IDLE
+  },
+  [CALL_STATES.CONNECTED]: {
+    ICE_DISCONNECTED: CALL_STATES.RECONNECTING,
+    HANGUP: CALL_STATES.ENDED,
+    PEER_ENDED: CALL_STATES.ENDED,
+    ERROR: CALL_STATES.ENDED,
+    RESET: CALL_STATES.IDLE
+  },
+  [CALL_STATES.RECONNECTING]: {
+    ICE_RESTORED: CALL_STATES.CONNECTED,
+    CONNECTED: CALL_STATES.CONNECTED,
+    HANGUP: CALL_STATES.ENDED,
+    PEER_ENDED: CALL_STATES.ENDED,
+    ERROR: CALL_STATES.ENDED,
+    RESET: CALL_STATES.IDLE
+  },
+  [CALL_STATES.ENDED]: RESTARTABLE_TERMINAL,
+  [CALL_STATES.REJECTED]: RESTARTABLE_TERMINAL,
+  [CALL_STATES.BUSY]: RESTARTABLE_TERMINAL,
+  [CALL_STATES.NO_ANSWER]: RESTARTABLE_TERMINAL
+};
+
+export function createInitialCallState() {
+  return {
+    status: CALL_STATES.IDLE,
+    blocked: false,
+    lastTransition: null,
+    isActive: false
+  };
+}
+
+export function isCallActive(status) {
+  return ACTIVE_CALL_STATES.has(status);
+}
+
+export function callReducer(state = createInitialCallState(), action = {}) {
+  const { type } = action;
+  if (type === 'START_CALL' && isCallActive(state.status)) {
+    return { ...state, blocked: true };
+  }
+
+  const nextStatus = CALL_TRANSITIONS[state.status]?.[type];
+  if (!nextStatus) {
+    return { ...state, blocked: true };
+  }
+
+  return {
+    status: nextStatus,
+    blocked: false,
+    lastTransition: type,
+    isActive: isCallActive(nextStatus)
+  };
+}

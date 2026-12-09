@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="LegalReach social preview">
+  <rect width="1200" height="630" fill="#0b0f0e" />
+  <rect x="64" y="64" width="1072" height="502" rx="32" fill="#131a17" stroke="#25342d" stroke-width="2" />
+  <rect x="112" y="112" width="56" height="56" rx="16" fill="#3fbf6a" />
+  <text x="140" y="149" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="700" fill="#0b0f0e">LR</text>
+  <text x="188" y="149" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="600" fill="#ffffff">LegalReach</text>
+  <text x="112" y="254" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="700" fill="#ffffff">Find a Bar-verified lawyer,</text>
+  <text x="112" y="324" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="700" fill="#3fbf6a">and consult online.</text>
+  <text x="112" y="392" font-family="system-ui, -apple-system, sans-serif" font-size="24" fill="#b7c4bd">Filter advocates by specialization, city, and experience. Book a slot and meet by chat or video.</text>
+  <rect x="112" y="446" width="232" height="56" rx="28" fill="#3fbf6a" />
+  <text x="228" y="482" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" fill="#0b0f0e">Find a lawyer</text>
+  <rect x="364" y="446" width="260" height="56" rx="28" fill="#18231e" stroke="#3fbf6a" stroke-width="1.5" />
+  <text x="494" y="482" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="600" fill="#e8f1ec">Join as a lawyer</text>
+</svg>

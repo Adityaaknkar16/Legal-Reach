@@ -3,6 +3,7 @@ import Request from '../models/Request.js';
 import User from '../models/user.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { notifyLawyerConnectionRequest, notifyClientConnectionAccepted } from '../utils/emailService.js';
+import { isValidId } from '../socket/authz.js';
 
 const router = express.Router();
 
@@ -10,8 +11,8 @@ router.post('/send', protect, async (req, res) => {
   const targetLawyerId = req.body.lawyerId || req.body.receiverId;
   const clientId = req.user._id || req.user.id;
 
-  if (!targetLawyerId) {
-    return res.status(400).json({ message: "Lawyer ID is required." });
+  if (!targetLawyerId || !isValidId(targetLawyerId)) {
+    return res.status(400).json({ message: "Valid Lawyer ID is required." });
   }
 
   if (targetLawyerId.toString() === clientId.toString()) {
@@ -19,6 +20,11 @@ router.post('/send', protect, async (req, res) => {
   }
 
   try {
+    const targetLawyer = await User.findById(targetLawyerId).select('name email role isVerified');
+    if (!targetLawyer || targetLawyer.role !== 'lawyer' || !targetLawyer.isVerified) {
+      return res.status(404).json({ message: "Verified advocate not found." });
+    }
+
     const existingRequest = await Request.findOne({
       $or: [
         { sender: clientId, receiver: targetLawyerId },
@@ -30,27 +36,41 @@ router.post('/send', protect, async (req, res) => {
       if (existingRequest.status === 'accepted') {
         return res.status(400).json({ message: "You are already connected." });
       }
-      return res.status(400).json({ message: "Connection request already sent." });
+      if (existingRequest.status === 'pending') {
+        return res.status(400).json({ message: "Connection request already sent." });
+      }
+      existingRequest.sender = clientId;
+      existingRequest.receiver = targetLawyerId;
+      existingRequest.status = 'pending';
+      await existingRequest.save();
+
+      if (targetLawyer.email) {
+        notifyLawyerConnectionRequest({
+          lawyerEmail: targetLawyer.email,
+          lawyerName: targetLawyer.name,
+          clientName: req.user.name || 'A client',
+          clientEmail: req.user.email
+        }).catch((err) => console.error("Email send error:", err.message));
+      }
+
+      return res.status(201).json({ message: "Request sent successfully!", request: existingRequest });
     }
 
     const newRequest = await Request.create({ sender: clientId, receiver: targetLawyerId });
 
-    // Send email alert to lawyer
-    User.findById(targetLawyerId).then(lawyer => {
-      if (lawyer && lawyer.email) {
-        notifyLawyerConnectionRequest({
-          lawyerEmail: lawyer.email,
-          lawyerName: lawyer.name,
-          clientName: req.user.name || 'A client',
-          clientEmail: req.user.email
-        }).catch(err => console.error("Email send error:", err));
-      }
-    }).catch(err => console.error("Find lawyer error:", err));
+    if (targetLawyer.email) {
+      notifyLawyerConnectionRequest({
+        lawyerEmail: targetLawyer.email,
+        lawyerName: targetLawyer.name,
+        clientName: req.user.name || 'A client',
+        clientEmail: req.user.email
+      }).catch((err) => console.error("Email send error:", err.message));
+    }
 
-    res.status(201).json({ message: "Request sent successfully!", request: newRequest });
+    return res.status(201).json({ message: "Request sent successfully!", request: newRequest });
   } catch (error) {
-    console.error("Send request error:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Send request error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
@@ -58,16 +78,19 @@ router.get('/pending', protect, async (req, res) => {
   try {
     const myId = req.user._id || req.user.id;
     const requests = await Request.find({ receiver: myId, status: 'pending' })
-      .populate('sender', 'name email');
-    res.json(requests);
+      .populate('sender', 'name email profilePic');
+    return res.json(requests.filter((r) => Boolean(r.sender)));
   } catch (error) {
-    console.error("Pending requests error:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Pending requests error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
 router.put('/accept/:id', protect, async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid request ID." });
+    }
     const request = await Request.findById(req.params.id);
     
     if (!request) {
@@ -76,7 +99,7 @@ router.put('/accept/:id', protect, async (req, res) => {
 
     const myId = req.user._id || req.user.id;
     if (request.receiver.toString() !== myId.toString()) {
-      return res.status(401).json({ message: "Not authorized." });
+      return res.status(403).json({ message: "Not authorized." });
     }
 
     request.status = 'accepted';
@@ -90,19 +113,22 @@ router.put('/accept/:id', protect, async (req, res) => {
           clientName: client.name,
           lawyerName: req.user.name || 'Your lawyer',
           lawyerId: myId
-        }).catch(err => console.error("Email send error:", err));
+        }).catch(err => console.error("Email send error:", err.message));
       }
-    }).catch(err => console.error("Find client error:", err));
+    }).catch(err => console.error("Find client error:", err.message));
 
-    res.json({ message: "Request Accepted. You can now chat!" });
+    return res.json({ message: "Request Accepted. You can now chat!" });
   } catch (error) {
-    console.error("Accept request error:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Accept request error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
 router.put('/reject/:id', protect, async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid request ID." });
+    }
     const request = await Request.findById(req.params.id);
     
     if (!request) {
@@ -111,22 +137,46 @@ router.put('/reject/:id', protect, async (req, res) => {
 
     const myId = req.user._id || req.user.id;
     if (request.receiver.toString() !== myId.toString()) {
-      return res.status(401).json({ message: "Not authorized." });
+      return res.status(403).json({ message: "Not authorized." });
     }
 
     request.status = 'rejected';
     await request.save();
 
-    
-    res.json({ message: "Request rejected." });
+    return res.json({ message: "Request rejected." });
   } catch (error) {
-    console.error("Reject request error:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Reject request error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
+  }
+});
+
+router.put('/restore/:id', protect, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid request ID." });
+    }
+    const request = await Request.findById(req.params.id);
+    if (!request) {
+      return res.status(404).json({ message: "Request not found." });
+    }
+    const myId = req.user._id || req.user.id;
+    if (request.receiver.toString() !== myId.toString()) {
+      return res.status(403).json({ message: "Not authorized." });
+    }
+    request.status = 'pending';
+    await request.save();
+    return res.json({ message: "Request restored.", request });
+  } catch (error) {
+    console.error("Restore request error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
 router.get('/status/:userId', protect, async (req, res) => {
   try {
+    if (!isValidId(req.params.userId)) {
+      return res.status(400).json({ message: "Invalid user ID." });
+    }
     const myId = req.user._id || req.user.id;
     const request = await Request.findOne({
       $or: [
@@ -136,10 +186,10 @@ router.get('/status/:userId', protect, async (req, res) => {
     });
     
     if (!request) return res.json({ status: 'none' });
-    res.json({ status: request.status });
+    return res.json({ status: request.status });
   } catch (error) {
-    console.error("Status check error:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Status check error:", error.message);
+    return res.status(500).json({ message: "Server Error" });
   }
 });
 
@@ -150,16 +200,19 @@ router.get('/my-connections', protect, async (req , res) => {
         const connections = await Request.find({
             $or: [{ sender: myId }, { receiver: myId }],
             status: 'accepted'
-        }).populate('sender receiver', 'name email role');
+        }).populate('sender receiver', 'name email role profilePic specialization e2eePublicKey e2eeKeyFingerprint');
 
-        const connectedUsers = connections.map(conn => {
-            return conn.sender._id.toString() === myId.toString() ? conn.receiver : conn.sender;
-        });
+        const connectedUsers = connections
+            .map(conn => {
+                if (!conn.sender?._id || !conn.receiver?._id) return null;
+                return conn.sender._id.toString() === myId.toString() ? conn.receiver : conn.sender;
+            })
+            .filter(Boolean);
         
-        res.json(connectedUsers);
+        return res.json(connectedUsers);
     } catch (error) {
-        console.error("My connections error:", error);
-        res.status(500).json({ error: error.message });
+        console.error("My connections error:", error.message);
+        return res.status(500).json({ message: "Server Error" });
     }
 });
 

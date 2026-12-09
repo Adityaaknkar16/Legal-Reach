@@ -6,9 +6,11 @@ import {
   Clock,
   Phone,
   Video,
-  PhoneMissed
+  PhoneMissed,
+  Trash2
 } from 'lucide-react';
 import { formatCallDuration } from '../../utils/webrtc';
+import { getMessageTickMeta } from '../../state/messageMachine';
 import VoiceMessage from './VoiceMessage';
 import SummaryCard from './SummaryCard';
 import AttachmentGrid from './AttachmentGrid';
@@ -35,22 +37,34 @@ const MessageBubble = ({
   displayText,
   isLawyer,
   onAppointmentAction,
-  onRetry
+  onRetry,
+  onDelete
 }) => {
   const peerInitial = (peer?.name || 'U').trim().charAt(0).toUpperCase();
   const timeStr = message.createdAt
     ? new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : '';
+  const tickMeta = getMessageTickMeta(message.sendFailed ? 'failed' : message.status);
+
+  const displayAttachments = message.decryptedAttachments || message.attachments;
+  const resolvedAudioUrl = message.decryptedAudioUrl || message.audioUrl;
 
   const renderContent = () => {
-    if (message.type === 'voice' && message.audioUrl) {
-      return <VoiceMessage audioUrl={message.audioUrl} duration={message.duration} />;
+    if (message.type === 'voice' && resolvedAudioUrl) {
+      return (
+        <VoiceMessage
+          audioUrl={resolvedAudioUrl}
+          audioKey={message.audioKey || null}
+          audioMimeType={message.audioMimeType || 'audio/webm'}
+          duration={message.duration}
+        />
+      );
     }
     if (message.type === 'summary') {
       return <SummaryCard text={displayText} stats={message.stats} />;
     }
-    if (message.type === 'attachments' && message.attachments?.length > 0) {
-      return <AttachmentGrid caption={displayText} attachments={message.attachments} />;
+    if ((message.type === 'attachments' || displayAttachments?.length > 0) && displayAttachments?.length > 0) {
+      return <AttachmentGrid caption={displayText} attachments={displayAttachments} />;
     }
     if (message.type === 'appointment' && message.appointmentData) {
       const appt = message.appointmentData;
@@ -148,23 +162,36 @@ const MessageBubble = ({
       )}
 
       <div className="lr-msg-bubble-col">
-        {renderContent()}
+        <div className="lr-msg-bubble-row-actions">
+          {renderContent()}
+          {isMine && !message.sendFailed && message.type !== 'call' && onDelete && (
+            <button
+              type="button"
+              className="lr-msg-delete-btn"
+              onClick={() => onDelete(message)}
+              aria-label="Delete message"
+              title="Delete message (can undo for 5s)"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
 
-        {(showFooter || message.sendFailed) && (
+        {(showFooter || message.sendFailed || message.status === 'sending' || message.status === 'failed') && (
           <div className="lr-msg-footer">
             <span>{timeStr}</span>
-            {isMine && !message.sendFailed && (
-              message.status === 'read' ? (
-                <CheckCheck size={14} color="#3fbf6a" aria-label="Read" />
-              ) : message.status === 'delivered' ? (
-                <CheckCheck size={14} color="#8e9892" aria-label="Delivered" />
-              ) : (
-                <Check size={14} color="#8e9892" aria-label="Sent" />
-              )
+            {isMine && tickMeta.icon === 'clock' && (
+              <Clock size={12} color={tickMeta.color} aria-label={tickMeta.label} />
             )}
-            {message.sendFailed && (
+            {isMine && tickMeta.icon === 'check' && (
+              <Check size={14} color={tickMeta.color} aria-label={tickMeta.label} />
+            )}
+            {isMine && tickMeta.icon === 'check-double' && (
+              <CheckCheck size={14} color={tickMeta.color} aria-label={tickMeta.label} />
+            )}
+            {tickMeta.icon === 'failed' && (
               <button type="button" className="lr-retry-btn" onClick={() => onRetry?.(message)}>
-                Failed · Retry
+                Failed, tap to retry
               </button>
             )}
           </div>

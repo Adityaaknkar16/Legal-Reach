@@ -4,6 +4,9 @@ import Navbar from './components/Navbar';
 import FooterSection from './components/home/FooterSection';
 import { ToastProvider } from './context/ToastContext';
 import { CallProvider } from './context/CallContext';
+import ShortcutHelpModal from './components/common/ShortcutHelpModal';
+import LandingPage from './pages/LandingPage';
+import HideOnLanding from './components/landing/HideOnLanding';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -21,6 +24,11 @@ import LawyerDetails from './pages/LawyerDetails';
 import UserDashboard from './pages/UserDashboard';
 import ForgotPassword from './pages/ForgotPassword';
 import EditProfile from './pages/EditProfile';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
+import Faq from './pages/Faq';
+import Contact from './pages/Contact';
+import NotFound from './pages/NotFound';
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -35,10 +43,14 @@ const App = () => {
     <Router>
       <ScrollToTop />
       <ToastProvider>
+        <ShortcutHelpModal />
         <CallProvider>
-          <Navbar />
+          <HideOnLanding>
+            <Navbar />
+          </HideOnLanding>
           <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/app" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/register" element={<Register />} />
@@ -56,8 +68,15 @@ const App = () => {
         <Route path="/admin-panel" element={<AdminPanel />} />
         <Route path="/find-lawyers" element={<FindLawyers />} />
         <Route path="/lawyer/:id" element={<LawyerDetails />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/faq" element={<Faq />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="*" element={<NotFound />} />
           </Routes>
-          <FooterSection />
+          <HideOnLanding>
+            <FooterSection />
+          </HideOnLanding>
         </CallProvider>
       </ToastProvider>
     </Router>

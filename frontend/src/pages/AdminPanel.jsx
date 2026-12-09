@@ -41,6 +41,7 @@ const AdminPanel = () => {
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const [previewModal, setPreviewModal] = useState(null);
+  const [docToken, setDocToken] = useState('');
   const [pdfViewMode, setPdfViewMode] = useState('continuous');
   const [pdfPage, setPdfPage] = useState(1);
   const [maxPageReached, setMaxPageReached] = useState(false);
@@ -55,12 +56,14 @@ const AdminPanel = () => {
         return;
       }
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const [pendingRes, allRes] = await Promise.all([
+      const [pendingRes, allRes, docTokenRes] = await Promise.all([
         axios.get(`${API_URL}/api/new-lawyer/pending`, config),
-        axios.get(`${API_URL}/api/new-lawyer/all`, config)
+        axios.get(`${API_URL}/api/new-lawyer/all`, config),
+        axios.get(`${API_URL}/api/new-lawyer/doc-token`, config).catch(() => ({ data: { docToken: '' } }))
       ]);
       setPendingLawyers(Array.isArray(pendingRes.data) ? pendingRes.data : []);
       setAllLawyers(Array.isArray(allRes.data) ? allRes.data : []);
+      setDocToken(docTokenRes.data?.docToken || '');
     } catch (error) {
       console.error('Error fetching lawyers:', error);
       if (error.response?.status === 401 || error.response?.status === 403) {
@@ -720,7 +723,8 @@ const AdminPanel = () => {
 
       {/* Document Lightbox / PDF Multi-Page Viewer */}
       {previewModal && (() => {
-        const proxyPdfUrl = `${API_URL}/api/new-lawyer/document-proxy?url=${encodeURIComponent(previewModal.url)}&publicId=${encodeURIComponent(previewModal.publicId || '')}`;
+        const docAuthParam = docToken ? `&docToken=${encodeURIComponent(docToken)}` : '';
+        const proxyPdfUrl = `${API_URL}/api/new-lawyer/document-proxy?url=${encodeURIComponent(previewModal.url)}&publicId=${encodeURIComponent(previewModal.publicId || '')}${docAuthParam}`;
         const openUrl = previewModal.type === 'pdf' ? proxyPdfUrl : previewModal.url;
 
         return (
@@ -841,7 +845,7 @@ const AdminPanel = () => {
                               previewModal.url
                             )}&publicId=${encodeURIComponent(
                               previewModal.publicId || ''
-                            )}&page=${pageNum}`;
+                            )}&page=${pageNum}${docAuthParam}`;
 
                         return (
                           <div
@@ -940,7 +944,7 @@ const AdminPanel = () => {
                                 previewModal.url
                               )}&publicId=${encodeURIComponent(
                                 previewModal.publicId || ''
-                              )}&page=${pdfPage}`
+                              )}&page=${pdfPage}${docAuthParam}`
                         }
                         alt={`Page ${pdfPage}`}
                         style={{

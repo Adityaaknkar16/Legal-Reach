@@ -21,11 +21,19 @@ const Register = () => {
   const navigate = useNavigate();
 
   const handleChange = (e) => {
+    if (e.target.name === 'role' && e.target.value === 'lawyer') {
+      navigate('/lawyer-register');
+      return;
+    }
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (formData.role === 'lawyer') {
+      navigate('/lawyer-register');
+      return;
+    }
     setError('');
     setSuccess('');
     setLoading(true);

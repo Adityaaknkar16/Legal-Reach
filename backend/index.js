@@ -16,6 +16,7 @@ import callRoutes from "./routes/callRoutes.js";
 import newLawyerRoutes from "./routes/newLawyerRoutes.js";
 import appointmentRoutes from "./routes/appointmentRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
+import contactRoutes from "./routes/contactRoutes.js";
 import User from "./models/user.js";
 import { socketAuthMiddleware } from "./middleware/socketAuthMiddleware.js";
 import { registerPresence } from "./socket/presence.js";
@@ -75,6 +76,7 @@ app.use("/api/calls", callRoutes);
 app.use("/api/new-lawyer", newLawyerRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/documents", documentRoutes);
+app.use("/api/contact", contactRoutes);
 
 app.use((err, req, res, next) => {
   console.error("Global route error:", err);

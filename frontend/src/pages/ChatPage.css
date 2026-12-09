@@ -370,11 +370,103 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 6px 14px;
   border-radius: 12px;
   background: #fef3c7;
   color: #92400e;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.lr-conn-banner.is-offline {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.lr-conn-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(11, 15, 14, 0.9);
+  color: #ffffff;
+  border: none;
+  border-radius: 9999px;
+  padding: 0 12px;
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lr-conv-empty {
+  padding: 28px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lr-conv-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--lr-black);
+  color: var(--lr-white);
+  text-decoration: none;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lr-msg-bubble-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lr-msg-delete-btn {
+  border: none;
+  background: transparent;
+  color: var(--lr-grey-400);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--lr-duration-direct, 150ms) ease, color var(--lr-duration-direct, 150ms) ease;
+}
+
+.lr-msg-group-row:hover .lr-msg-delete-btn,
+.lr-msg-delete-btn:focus-visible {
+  opacity: 1;
+}
+
+.lr-msg-delete-btn:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.lr-composer-wrap.is-drag-over {
+  outline: 2px dashed var(--lr-green);
+  outline-offset: 4px;
+  border-radius: 18px;
+}
+
+.lr-drop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--lr-mint);
+  color: var(--lr-black);
   font-size: 12.5px;
   font-weight: 600;
 }

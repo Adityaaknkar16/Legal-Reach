@@ -20,7 +20,12 @@ import {
  */
 const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) => {
   const isLawyer = user?.role === 'lawyer';
-  const dashboardPath = isLawyer ? '/lawyer-dashboard' : '/user-dashboard';
+  const dashboardPath =
+    user?.role === 'admin'
+      ? '/admin-panel'
+      : isLawyer
+        ? '/lawyer-dashboard'
+        : '/user-dashboard';
   const navItems = [
     { key: 'home', label: 'Home', Icon: Home, path: '/' },
     isLawyer

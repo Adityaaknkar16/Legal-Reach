@@ -26,6 +26,7 @@ import {
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
 import { useCall } from '../context/useCall';
+import { useToast } from '../context/useToast';
 import CaseDocumentsVault from '../components/CaseDocumentsVault';
 import CallHistory from '../components/CallHistory';
 import { LawyerDashboardSkeleton } from '../components/Skeleton';
@@ -51,6 +52,7 @@ const LawyerDashboard = () => {
   const [success, setSuccess] = useState(null);
   const navigate = useNavigate();
   const { startCall } = useCall();
+  const toast = useToast();
   const user = useMemo(() => getStoredUser(), []);
 
   useEffect(() => {
@@ -76,15 +78,21 @@ const LawyerDashboard = () => {
       const config = { headers: { Authorization: `Bearer ${token}` } };
 
       const [reqResponse, clientResponse, apptResponse] = await Promise.all([
-        axios.get(`${API_URL}/api/connect/pending`, config).catch(() => ({ data: [] })),
-        axios.get(`${API_URL}/api/connect/my-connections`, config).catch(() => ({ data: [] })),
-        axios.get(`${API_URL}/api/appointments/my-appointments`, config).catch(() => ({ data: [] }))
+        axios.get(`${API_URL}/api/connect/pending`, config),
+        axios.get(`${API_URL}/api/connect/my-connections`, config),
+        axios.get(`${API_URL}/api/appointments/my-appointments`, config)
       ]);
 
       setRequests(Array.isArray(reqResponse.data) ? reqResponse.data : []);
       setClients(Array.isArray(clientResponse.data) ? clientResponse.data : []);
       setAppointments(Array.isArray(apptResponse.data) ? apptResponse.data : []);
     } catch (err) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        navigate('/login');
+        return;
+      }
       console.error('Error fetching dashboard:', err);
       setError(err.response?.data?.message || 'Failed to load dashboard data');
     } finally {
@@ -118,25 +126,62 @@ const LawyerDashboard = () => {
     }
   };
 
-  const handleReject = async (id) => {
-    try {
-      setError(null);
-      const token = localStorage.getItem('token');
-      await axios.put(
-        `${API_URL}/api/connect/reject/${id}`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setRequests((prev) => prev.filter((req) => req._id !== id));
-      setSuccess('Connection request declined.');
-      setTimeout(() => setSuccess(null), 3500);
-    } catch (err) {
-      console.error('Reject error:', err);
-      setError(err.response?.data?.message || 'Failed to reject request');
-    }
+  const handleReject = (id) => {
+    const removedReq = requests.find((r) => r._id === id);
+    if (!removedReq) return;
+    setError(null);
+    setRequests((prev) => prev.filter((req) => req._id !== id));
+
+    toast?.showUndo({
+      message: `Declined request from ${removedReq.sender?.name || 'client'}`,
+      onUndo: () => {
+        setRequests((prev) => [removedReq, ...prev.filter((r) => r._id !== id)]);
+      },
+      onCommit: async () => {
+        try {
+          const token = localStorage.getItem('token');
+          await axios.put(
+            `${API_URL}/api/connect/reject/${id}`,
+            {},
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+        } catch (err) {
+          console.error('Reject error:', err);
+          setRequests((prev) => [removedReq, ...prev.filter((r) => r._id !== id)]);
+          setError(err.response?.data?.message || 'Failed to decline request');
+        }
+      }
+    });
   };
 
   const handleAppointmentStatus = async (apptId, status) => {
+    const targetAppt = appointments.find((a) => a._id === apptId);
+    const prevStatus = targetAppt?.status || 'pending';
+
+    if (status === 'cancelled' && targetAppt) {
+      setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status: 'cancelled' } : a)));
+      toast?.showUndo({
+        message: 'Consultation declined',
+        onUndo: () => {
+          setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status: prevStatus } : a)));
+        },
+        onCommit: async () => {
+          try {
+            const token = localStorage.getItem('token');
+            await axios.put(
+              `${API_URL}/api/appointments/status/${apptId}`,
+              { status: 'cancelled' },
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+          } catch (err) {
+            setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status: prevStatus } : a)));
+            setError(err.response?.data?.message || 'Failed to decline appointment');
+          }
+        }
+      });
+      return;
+    }
+
     try {
       const token = localStorage.getItem('token');
       await axios.put(
