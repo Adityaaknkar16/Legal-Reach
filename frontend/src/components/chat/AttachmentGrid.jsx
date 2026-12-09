@@ -59,17 +59,21 @@ const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] 
       return;
     }
 
-    let targetUrl = getDisplayUrl(item, idx);
-    if (!targetUrl && item.e2eeKey && item.url) {
-      try {
-        targetUrl = await decryptFileFromE2EE(item.url, item.e2eeKey, item.mimeType || 'application/octet-stream');
-        setDecryptedUrls((prev) => ({ ...prev, [idx]: targetUrl }));
-      } catch {
-        targetUrl = item.url;
-      }
+    const currentUrl = getDisplayUrl(item, idx);
+    if (currentUrl) {
+      window.open(currentUrl, '_blank', 'noopener,noreferrer');
+      return;
     }
-    if (targetUrl) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (item.e2eeKey && item.url) {
+      try {
+        const decryptedUrl = await decryptFileFromE2EE(item.url, item.e2eeKey, item.mimeType || 'application/octet-stream');
+        setDecryptedUrls((prev) => ({ ...prev, [idx]: decryptedUrl }));
+        if (decryptedUrl) {
+          window.open(decryptedUrl, '_blank', 'noopener,noreferrer');
+        }
+      } catch {
+        window.open(item.url, '_blank', 'noopener,noreferrer');
+      }
     }
   };
 

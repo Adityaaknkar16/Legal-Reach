@@ -102,7 +102,10 @@ const ChatPage = () => {
       ? getConvId(user._id, selectedPeer._id)
       : '';
 
-  const messages = messagesByConv[activeConvId] || [];
+  const messages = useMemo(
+    () => messagesByConv[activeConvId] || [],
+    [messagesByConv, activeConvId]
+  );
   const pagination = paginationByConv[activeConvId] || { nextCursor: null, hasMore: false, loading: false, loadingMore: false };
 
   const typingTimerRef = useRef(null);

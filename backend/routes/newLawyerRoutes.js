@@ -4,12 +4,14 @@ import NewLawyer from "../models/NewLawyer.js";
 import User from "../models/user.js";
 import jwt from "jsonwebtoken";
 import bcryptjs from "bcryptjs";
-import nodemailer from "nodemailer";
+import { authLimiter } from "../middleware/rateLimiters.js";
 import upload from "../middleware/upload.js";
 import cloudinary from "../config/cloudinary.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { createMailTransporter, hasEmailConfig, maskEmail } from "../utils/emailService.js";
+import { applyOriginCors } from "../utils/corsConfig.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -71,29 +73,22 @@ const verifyAdminOrDocToken = async (req, res, next) => {
 
 const router = express.Router();
 
-// Email configuration
-const getTransporter = () => {
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
-    },
-  });
-};
-
 const sendEmail = async (to, subject, text) => {
+  if (!hasEmailConfig()) {
+    console.warn(`Email skipped (${maskEmail(to)}): EMAIL_USER/EMAIL_PASS not configured`);
+    return;
+  }
   try {
-    const transporter = getTransporter();
+    const transporter = createMailTransporter();
     await transporter.sendMail({
       from: `LegalReach <${process.env.EMAIL_USER}>`,
       to,
       subject,
       text,
     });
-    console.log("Email sent to:", to);
+    console.log("Email notification sent:", maskEmail(to));
   } catch (error) {
-    console.error("Error sending email:", error);
+    console.error("Error sending email:", error.message);
   }
 };
 
@@ -110,7 +105,9 @@ const verifyAdmin = async (req, res, next) => {
       return res.status(401).json({ message: "No token provided" });
     }
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id).select(
+      "-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber -__v",
+    );
     if (!user || user.role !== "admin") {
       return res
         .status(403)
@@ -132,6 +129,7 @@ const verifyAdmin = async (req, res, next) => {
 // Register new lawyer - UPDATED FOR CLOUDINARY
 router.post(
   "/register",
+  authLimiter,
   (req, res, next) => {
     upload.fields([
       { name: "sanad", maxCount: 1 },
@@ -269,7 +267,11 @@ router.post(
             cloudErr.message,
           );
           const filename = path.basename(filePath);
-          const backendBase = (process.env.BACKEND_URL || "http://localhost:3000").replace(/\/+$/, "");
+          const backendBase = (
+            process.env.BACKEND_URL ||
+            process.env.RENDER_EXTERNAL_URL ||
+            "http://localhost:3000"
+          ).replace(/\/+$/, "");
           return {
             documentType: docType,
             documentUrl: `${backendBase}/uploads/${filename}`,
@@ -420,7 +422,7 @@ router.get("/document-proxy", verifyAdminOrDocToken, async (req, res) => {
               : "image/jpeg";
         res.setHeader("Content-Type", contentType);
         res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
-        res.setHeader("Access-Control-Allow-Origin", "*");
+        applyOriginCors(req, res);
         res.removeHeader("X-Frame-Options");
         return res.sendFile(filePath);
       }
@@ -512,7 +514,7 @@ router.get("/document-proxy", verifyAdminOrDocToken, async (req, res) => {
     res.setHeader("Content-Type", contentType);
     res.setHeader("Content-Disposition", 'inline; filename="document.pdf"');
     res.removeHeader("X-Frame-Options");
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyOriginCors(req, res);
 
     const arrayBuffer = await response.arrayBuffer();
     res.send(Buffer.from(arrayBuffer));
@@ -558,7 +560,7 @@ router.put("/approve/:id", verifyAdmin, async (req, res) => {
     await user.save({ validateBeforeSave: true });
 
     console.log("Lawyer approved:", {
-      email: user.email,
+      lawyerId: user._id.toString(),
       isVerified: user.isVerified,
     });
 

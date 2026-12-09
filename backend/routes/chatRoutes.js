@@ -82,6 +82,10 @@ router.get('/blob-proxy', protect, async (req, res) => {
     if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {
       return res.status(403).json({ message: 'Only verified Cloudinary attachment URLs are allowed' });
     }
+    const configuredCloud = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+    if (configuredCloud && !parsed.pathname.startsWith(`/${configuredCloud}/`)) {
+      return res.status(403).json({ message: 'Attachment URL does not match configured storage bucket' });
+    }
 
     const upstream = await fetch(rawUrl);
     if (!upstream.ok) {
@@ -89,6 +93,9 @@ router.get('/blob-proxy', protect, async (req, res) => {
     }
 
     const arrayBuf = await upstream.arrayBuffer();
+    if (arrayBuf.byteLength > 25 * 1024 * 1024) {
+      return res.status(413).json({ message: 'Attachment exceeds maximum allowed size' });
+    }
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Cache-Control', 'private, max-age=300');
     return res.send(Buffer.from(arrayBuf));
