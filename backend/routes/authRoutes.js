@@ -18,6 +18,7 @@ import { protect } from '../middleware/authMiddleware.js';
 import upload from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
+import { isValidId, canCommunicate } from '../socket/authz.js';
 
 const router = express.Router();
 
@@ -67,7 +68,6 @@ const sendOTPEmail = async (email, otp, purpose = 'verification') => {
       ? `Your password reset OTP is: ${otp}. It is valid for 10 minutes. Do not share this code with anyone.`
       : `Your verification OTP is: ${otp}. It is valid for 10 minutes. Do not share this code with anyone.`
   });
-  console.log(`OTP email dispatched to ${email}`);
 };
 
 const tempUsers = new Map();
@@ -76,14 +76,20 @@ const tempUsers = new Map();
 router.post('/register', authLimiter, validateBody(registerSchema), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    const { name, email, password, role, specialization } = req.body;
+    const { name, email, password, role } = req.body;
 
     if (!email || !password || !name) {
       return res.status(400).json({ message: "Name, email, and password are required" });
     }
 
+    if (role === 'lawyer' || role === 'admin') {
+      return res.status(400).json({
+        message: "Advocates must register through Bar Council KYC verification at /lawyer-register."
+      });
+    }
+
     const normalizedEmail = email.toLowerCase().trim();
-    const safeRole = role === 'lawyer' ? 'lawyer' : 'client';
+    const safeRole = 'client';
     const emailRegex = new RegExp(`^${escapeRegex(normalizedEmail)}$`, 'i');
 
     const userExists = await User.findOne({ email: { $regex: emailRegex } }).select('+otpLastSentAt');
@@ -112,7 +118,6 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
       email: normalizedEmail,
       password: hashedPassword,
       role: safeRole,
-      specialization: specialization || '',
       otpHash,
       otpExpires: otpExpires.getTime(),
       attempts: 0,
@@ -125,7 +130,6 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
         email: normalizedEmail,
         password: hashedPassword,
         role: safeRole,
-        specialization: specialization || '',
         otp: otpHash,
         otpExpires,
         otpAttempts: 0,
@@ -138,7 +142,6 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
         email: normalizedEmail,
         password: hashedPassword,
         role: safeRole,
-        specialization: specialization || '',
         otp: otpHash,
         otpExpires,
         otpAttempts: 0,
@@ -196,11 +199,17 @@ router.post('/verify-otp', authLimiter, validateBody(verifyOtpSchema), async (re
       }
 
       if (user) {
+        if (user.role === 'lawyer' || user.role === 'admin') {
+          tempUsers.delete(normalizedEmail);
+          return res.status(403).json({
+            message: "Advocate accounts require Admin KYC approval rather than email OTP verification."
+          });
+        }
         await User.findByIdAndUpdate(user._id, {
           $set: {
             name: tempUser.name,
-            role: tempUser.role || user.role || 'client',
-            specialization: tempUser.specialization || user.specialization || '',
+            password: tempUser.password,
+            role: 'client',
             isVerified: true,
             verificationStatus: 'approved'
           },
@@ -211,19 +220,23 @@ router.post('/verify-otp', authLimiter, validateBody(verifyOtpSchema), async (re
           name: tempUser.name,
           email: normalizedEmail,
           password: tempUser.password,
-          role: tempUser.role || 'client',
-          specialization: tempUser.specialization || '',
+          role: 'client',
           isVerified: true,
           verificationStatus: 'approved'
         });
       }
 
       tempUsers.delete(normalizedEmail);
-      console.log(`User ${normalizedEmail} verified successfully`);
       return res.status(200).json({ message: "Verification Successful! You can now log in." });
     }
 
     if (user) {
+      if (user.role === 'lawyer' || user.role === 'admin') {
+        return res.status(403).json({
+          message: "Advocate accounts require Admin KYC approval rather than email OTP verification."
+        });
+      }
+
       if (user.isVerified) {
         return res.status(200).json({ message: "Account is already verified. Please login." });
       }
@@ -255,7 +268,6 @@ router.post('/verify-otp', authLimiter, validateBody(verifyOtpSchema), async (re
         $unset: { otp: 1, otpExpires: 1, otpAttempts: 1, otpLastSentAt: 1 }
       });
 
-      console.log(`User ${normalizedEmail} verified successfully`);
       return res.status(200).json({ message: "Verification Successful! You can now log in." });
     }
 
@@ -321,7 +333,6 @@ router.post('/resend-otp', authLimiter, validateBody(emailOnlySchema), async (re
 
     await sendOTPEmail(normalizedEmail, newOtp, 'verification');
 
-    console.log(`Resent verification OTP to ${normalizedEmail}`);
     return res.status(200).json({ message: "A new 6-digit verification code has been sent to your email." });
   } catch (error) {
     console.error("Resend OTP error:", error.message);
@@ -381,7 +392,9 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
         email: user.email,
         role: user.role,
         isVerified: user.isVerified,
-        profilePic: user.profilePic || ''
+        profilePic: user.profilePic || '',
+        e2eePublicKey: user.e2eePublicKey || '',
+        e2eeKeyFingerprint: user.e2eeKeyFingerprint || ''
       }
     });
   } catch (error) {
@@ -508,13 +521,15 @@ router.put('/profile', protect, upload.single('profilePic'), async (req, res) =>
 
     const { name, phone, city, bio, experience, officeAddress, specialization } = req.body;
 
-    if (name) user.name = name;
-    if (phone !== undefined) user.phone = phone;
-    if (city !== undefined) user.city = city;
-    if (bio !== undefined) user.bio = bio;
-    if (experience !== undefined) user.experience = experience;
-    if (officeAddress !== undefined) user.officeAddress = officeAddress;
-    if (specialization !== undefined) user.specialization = specialization;
+    if (typeof name === 'string' && name.trim()) user.name = name.trim().slice(0, 100);
+    if (phone !== undefined) user.phone = String(phone).trim().slice(0, 30);
+    if (city !== undefined) user.city = String(city).trim().slice(0, 100);
+    if (bio !== undefined) user.bio = String(bio).trim().slice(0, 2000);
+    if (experience !== undefined) user.experience = String(experience).trim().slice(0, 50);
+    if (officeAddress !== undefined) user.officeAddress = String(officeAddress).trim().slice(0, 500);
+    if (specialization !== undefined && user.role === 'lawyer') {
+      user.specialization = String(specialization).trim().slice(0, 100);
+    }
 
     if (req.file) {
       const uploadResult = await cloudinary.uploader.upload(req.file.path, {
@@ -558,12 +573,95 @@ router.get('/lawyers', async (req, res) => {
     }
 
     const lawyers = await User.find(query).select(
-      'name email role specialization city phone experience bio profilePic barCouncilRegNumber stateBarCouncil yearOfEnrollment officeAddress isVerified verificationStatus createdAt'
+      'name email role specialization city phone experience bio profilePic barCouncilRegNumber stateBarCouncil yearOfEnrollment officeAddress isVerified verificationStatus e2eePublicKey e2eeKeyFingerprint createdAt'
     );
     return res.json(lawyers);
   } catch (error) {
     console.error('Error fetching lawyers:', error.message);
     return res.status(500).json({ message: "Server Error" });
+  }
+});
+
+// Publish or rotate the authenticated user's ECDH P-256 public identity key
+router.put('/e2ee-key', protect, async (req, res) => {
+  try {
+    const rawKey = req.body?.publicKey;
+    const parsed = typeof rawKey === 'string' ? JSON.parse(rawKey) : rawKey;
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      parsed.kty !== 'EC' ||
+      parsed.crv !== 'P-256' ||
+      typeof parsed.x !== 'string' ||
+      typeof parsed.y !== 'string' ||
+      parsed.x.length < 20 ||
+      parsed.y.length < 20 ||
+      parsed.x.length > 128 ||
+      parsed.y.length > 128 ||
+      parsed.d !== undefined
+    ) {
+      return res.status(400).json({ message: 'Valid EC P-256 public JWK (without private parameters) is required.' });
+    }
+
+    const normalizedJwk = JSON.stringify({
+      kty: 'EC',
+      crv: 'P-256',
+      x: parsed.x,
+      y: parsed.y,
+      ext: true
+    });
+    const fingerprint = crypto
+      .createHash('sha256')
+      .update(`${parsed.x}.${parsed.y}`)
+      .digest('hex')
+      .slice(0, 16)
+      .toUpperCase();
+
+    const myId = req.user._id || req.user.id;
+    await User.findByIdAndUpdate(myId, {
+      $set: {
+        e2eePublicKey: normalizedJwk,
+        e2eeKeyFingerprint: fingerprint
+      }
+    });
+
+    return res.json({
+      e2eePublicKey: normalizedJwk,
+      e2eeKeyFingerprint: fingerprint
+    });
+  } catch (error) {
+    console.error('Publish E2EE key error:', error.message);
+    return res.status(400).json({ message: 'Invalid E2EE public key payload.' });
+  }
+});
+
+// Retrieve an authorized peer's ECDH P-256 public identity key for chat/call encryption
+router.get('/e2ee-key/:userId', protect, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(userId)) {
+      return res.status(400).json({ message: 'Invalid user ID.' });
+    }
+
+    if (userId !== myId && req.user.role !== 'admin' && !(await canCommunicate(myId, userId))) {
+      return res.status(403).json({ message: 'Not authorized to access this encryption key.' });
+    }
+
+    const peer = await User.findById(userId).select('e2eePublicKey e2eeKeyFingerprint');
+    if (!peer) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    return res.json({
+      userId,
+      e2eePublicKey: peer.e2eePublicKey || '',
+      e2eeKeyFingerprint: peer.e2eeKeyFingerprint || ''
+    });
+  } catch (error) {
+    console.error('Fetch E2EE key error:', error.message);
+    return res.status(500).json({ message: 'Server Error' });
   }
 });
 

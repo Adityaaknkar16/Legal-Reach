@@ -35,10 +35,24 @@ const userSchema = new mongoose.Schema({
   otpExpires: { type: Date, select: false },
   otpAttempts: { type: Number, default: 0, select: false },
   otpLastSentAt: { type: Date, select: false },
-  lastSeen: { type: Date, default: null }
+  lastSeen: { type: Date, default: null },
+  archivedConversations: { type: [String], default: [] },
+  e2eePublicKey: { type: String, default: '' },
+  e2eeKeyFingerprint: { type: String, default: '' }
 }, {
   timestamps: true,
-  toJSON: { getters: true },
+  toJSON: {
+    getters: true,
+    transform: (_doc, ret) => {
+      delete ret.password;
+      delete ret.otp;
+      delete ret.otpExpires;
+      delete ret.otpAttempts;
+      delete ret.otpLastSentAt;
+      delete ret.__v;
+      return ret;
+    }
+  },
   toObject: { getters: true }
 });
 

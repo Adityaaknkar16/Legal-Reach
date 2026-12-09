@@ -7,7 +7,12 @@ import React from 'react';
  */
 const TypingIndicator = ({ peerName = 'Participant' }) => {
   return (
-    <div className="lr-msg-group-row" role="status" aria-label={`${peerName} is typing`}>
+    <div
+      className="lr-msg-group-row"
+      role="status"
+      aria-label={`${peerName} is typing`}
+      style={{ transition: 'opacity var(--lr-duration-toast, 220ms) ease' }}
+    >
       <div className="lr-msg-avatar-slot" />
       <div className="lr-typing-bubble">
         <span className="lr-typing-dot" />

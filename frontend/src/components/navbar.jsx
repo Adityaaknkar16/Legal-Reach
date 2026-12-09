@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { User, LogOut, Menu, X, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, HelpCircle, Menu, Search, X } from 'lucide-react';
 import { disconnectSocket } from '../utils/socket';
 import { resetChatState } from '../store/chatSlice';
+import { clearE2eeSessionCaches } from '../utils/cryptoUtils';
 import './Navbar.css';
 
 const getStoredUser = () => {
@@ -19,16 +20,21 @@ const Navbar = () => {
   const location = useLocation();
   const dispatch = useDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   const user = getStoredUser();
   const token = localStorage.getItem('token');
 
   useEffect(() => {
-    setMenuOpen(false);
-  }, [location.pathname]);
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const handleLogout = () => {
     disconnectSocket();
+    clearE2eeSessionCaches();
     dispatch(resetChatState());
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -46,7 +52,7 @@ const Navbar = () => {
         { label: 'Client Desk', path: '/service' },
         { label: 'Messages', path: '/chat' },
         { label: 'Directory', path: '/find-lawyers' },
-        { label: 'About Us', path: '/about' }
+        { label: 'About', path: '/about' }
       ]
     : [
         { label: 'Home', path: '/' },
@@ -55,132 +61,121 @@ const Navbar = () => {
         ...(token && user?.role === 'client' ? [{ label: 'Dashboard', path: '/user-dashboard' }] : []),
         ...(token && user?.role === 'admin' ? [{ label: 'Admin', path: '/admin-panel' }] : []),
         ...(token && user ? [{ label: 'Messages', path: '/chat' }] : []),
-        { label: 'About Us', path: '/about' }
+        { label: 'About', path: '/about' }
       ];
 
-  const roleBadge =
-    user?.role === 'lawyer' ? 'Advocate' : user?.role === 'admin' ? 'Admin' : null;
   const initial = (user?.name || 'U').trim().charAt(0).toUpperCase();
 
   return (
-    <>
-      <header className="lr-navbar-wrapper">
-        <nav className="lr-navbar-pill" aria-label="Main navigation">
-          <Link
-            to="/"
-            className="lr-nav-brand"
-            aria-label="LegalReach Home"
-            title="LegalReach"
-          >
+    <header className={`lr-nav ${scrolled ? 'is-scrolled' : ''}`}>
+      <div className="lr-nav-inner">
+        <Link to="/" className="lr-nav-brand" aria-label="LegalReach home">
+          <span className="lr-nav-mark" aria-hidden="true">
             LR
-          </Link>
+          </span>
+          <span className="lr-nav-wordmark">LegalReach</span>
+        </Link>
 
-          <div className="lr-nav-links">
-            {navItems.map((item) => (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`lr-nav-link ${isActive(item.path) ? 'is-active' : ''}`}
-                aria-current={isActive(item.path) ? 'page' : undefined}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-
-          <div className="lr-nav-auth">
-            {token && user ? (
-              <>
-                <Link to="/edit-profile" className="lr-nav-profile" title="Edit Profile">
-                  {user.profilePic ? (
-                    <img src={user.profilePic} alt={user.name} className="lr-nav-avatar-img" />
-                  ) : (
-                    <span className="lr-nav-avatar-fallback">{initial}</span>
-                  )}
-                  <span>{user.name}</span>
-                  {roleBadge && <span className="lr-nav-role-badge">{roleBadge}</span>}
-                </Link>
-                <button type="button" onClick={handleLogout} className="lr-nav-cta is-logout">
-                  <LogOut size={14} />
-                  Logout
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className={`lr-nav-link ${isActive('/login') ? 'is-active' : ''}`}
-                >
-                  Login
-                </Link>
-                <Link to="/signup" className="lr-nav-cta">
-                  Get Started
-                  <ArrowUpRight size={15} />
-                </Link>
-              </>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className="lr-nav-toggle"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            aria-expanded={menuOpen}
-            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          >
-            {menuOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-        </nav>
-      </header>
-
-      {menuOpen && (
-        <div className="lr-nav-mobile-menu" role="navigation" aria-label="Mobile navigation">
+        <nav className="lr-nav-links" aria-label="Main navigation">
           {navItems.map((item) => (
             <Link
               key={item.path}
               to={item.path}
               className={`lr-nav-link ${isActive(item.path) ? 'is-active' : ''}`}
+              aria-current={isActive(item.path) ? 'page' : undefined}
             >
               {item.label}
             </Link>
           ))}
+        </nav>
 
-          <div className="lr-nav-mobile-divider" />
-
-          <div className="lr-nav-mobile-actions">
-            {token && user ? (
-              <>
-                <Link to="/edit-profile" className="lr-nav-profile">
-                  {user.profilePic ? (
-                    <img src={user.profilePic} alt={user.name} className="lr-nav-avatar-img" />
-                  ) : (
-                    <span className="lr-nav-avatar-fallback">
-                      <User size={13} />
-                    </span>
-                  )}
-                  <span>{user.name}</span>
-                  {roleBadge && <span className="lr-nav-role-badge">{roleBadge}</span>}
-                </Link>
-                <button type="button" onClick={handleLogout} className="lr-nav-cta is-logout">
-                  <LogOut size={14} />
-                  Logout
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className="lr-nav-link">
-                  Login
-                </Link>
-                <Link to="/signup" className="lr-nav-cta">
-                  Get Started
-                  <ArrowUpRight size={15} />
-                </Link>
-              </>
-            )}
-          </div>
+        <div className="lr-nav-actions">
+          <button
+            type="button"
+            className="lr-nav-icon-btn lr-tap-target"
+            onClick={() => navigate('/find-lawyers?focusSearch=1')}
+            aria-label="Search lawyers (Ctrl+K)"
+            title="Search lawyers (Ctrl+K)"
+          >
+            <Search size={17} />
+          </button>
+          <button
+            type="button"
+            className="lr-nav-icon-btn lr-tap-target"
+            onClick={() => window.dispatchEvent(new CustomEvent('lr:toggle-shortcuts'))}
+            aria-label="Keyboard shortcuts (?)"
+            title="Keyboard shortcuts (?)"
+          >
+            <HelpCircle size={17} />
+          </button>
+          {token && user ? (
+            <>
+              <Link to="/edit-profile" className="lr-nav-account" title="Edit profile">
+                {user.profilePic ? (
+                  <img src={user.profilePic} alt="" className="lr-nav-avatar" />
+                ) : (
+                  <span className="lr-nav-avatar is-fallback">{initial}</span>
+                )}
+                <span className="lr-nav-account-name">{user.name}</span>
+              </Link>
+              <button type="button" onClick={handleLogout} className="lr-nav-btn is-ghost">
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="lr-nav-btn is-ghost">
+                Sign in
+              </Link>
+              <Link to="/signup" className="lr-nav-btn is-solid">
+                Get started
+                <ArrowUpRight size={15} />
+              </Link>
+            </>
+          )}
         </div>
-      )}
-    </>
+
+        <button
+          type="button"
+          className="lr-nav-toggle lr-tap-target"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-expanded={menuOpen}
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        >
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+      </div>
+
+      <div className={`lr-nav-drawer ${menuOpen ? 'is-open' : ''}`}>
+        {navItems.map((item, index) => (
+          <Link
+            key={item.path}
+            to={item.path}
+            className={`lr-nav-drawer-link ${isActive(item.path) ? 'is-active' : ''}`}
+            onClick={() => setMenuOpen(false)}
+          >
+            <span className="lr-nav-drawer-index">{String(index + 1).padStart(2, '0')}</span>
+            {item.label}
+          </Link>
+        ))}
+        <div className="lr-nav-drawer-actions">
+          {token && user ? (
+            <button type="button" onClick={handleLogout} className="lr-nav-btn is-solid">
+              Sign out
+            </button>
+          ) : (
+            <>
+              <Link to="/login" className="lr-nav-btn is-ghost">
+                Sign in
+              </Link>
+              <Link to="/signup" className="lr-nav-btn is-solid">
+                Get started
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    </header>
   );
 };
 

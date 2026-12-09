@@ -48,13 +48,14 @@ export const chatUpload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowedExt = /jpeg|jpg|png|gif|webp|pdf|doc|docx|webm|mp3|wav|ogg|m4a/i;
+    const allowedExt = /jpeg|jpg|png|gif|webp|pdf|doc|docx|webm|mp3|wav|ogg|m4a|lrenc/i;
     const extValid = allowedExt.test(path.extname(file.originalname).toLowerCase());
     const mime = String(file.mimetype || '').toLowerCase();
     const mimeValid =
       mime.startsWith('image/') ||
       mime.startsWith('audio/') ||
       mime === 'video/webm' ||
+      mime === 'application/octet-stream' ||
       mime === 'application/pdf' ||
       mime === 'application/msword' ||
       mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -62,6 +63,26 @@ export const chatUpload = multer({
     if (extValid || mimeValid) {
       return cb(null, true);
     }
-    return cb(new Error('Unsupported chat file type. Allowed: images, PDF, DOC/DOCX, audio.'));
+    return cb(new Error('Unsupported chat file type. Allowed: images, PDF, DOC/DOCX, audio, or encrypted blobs.'));
+  }
+});
+
+export const vaultUpload = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedExt = /jpeg|jpg|png|pdf|doc|docx/i;
+    const extValid = allowedExt.test(path.extname(file.originalname).toLowerCase());
+    const mime = String(file.mimetype || '').toLowerCase();
+    const mimeValid =
+      mime.startsWith('image/') ||
+      mime === 'application/pdf' ||
+      mime === 'application/msword' ||
+      mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    if (extValid || mimeValid) {
+      return cb(null, true);
+    }
+    return cb(new Error('Unsupported vault file type. Allowed: JPEG, PNG, PDF, DOC, DOCX.'));
   }
 });

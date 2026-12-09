@@ -22,6 +22,7 @@ import CallHistory from '../components/CallHistory';
 import { DashboardCardsSkeleton } from '../components/Skeleton';
 import { API_URL } from '../config/env';
 import { useCall } from '../context/useCall';
+import { useToast } from '../context/useToast';
 import '../styles/DashboardTheme.css';
 
 const getStoredUser = () => {
@@ -37,10 +38,10 @@ const UserDashboard = () => {
   const [connections, setConnections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('appointments');
-  const [confirmCancelId, setConfirmCancelId] = useState(null);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const navigate = useNavigate();
   const { startCall } = useCall();
+  const toast = useToast();
 
   const user = useMemo(() => getStoredUser(), []);
   const token = localStorage.getItem('token');
@@ -72,26 +73,34 @@ const UserDashboard = () => {
     fetchDashboardData();
   }, [token, user, fetchDashboardData, navigate]);
 
-  const handleCancelAppointment = async (apptId) => {
-    try {
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      await axios.put(
-        `${API_URL}/api/appointments/status/${apptId}`,
-        { status: 'cancelled' },
-        config
-      );
-      setConfirmCancelId(null);
-      setStatusMessage({ type: 'success', text: 'Appointment cancelled successfully.' });
-      fetchDashboardData();
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-    } catch (err) {
-      setConfirmCancelId(null);
-      setStatusMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Failed to cancel appointment'
-      });
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
-    }
+  const handleCancelAppointment = (apptId) => {
+    const targetAppt = appointments.find((a) => a._id === apptId);
+    const prevStatus = targetAppt?.status || 'pending';
+    setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status: 'cancelled' } : a)));
+
+    toast?.showUndo({
+      message: `Cancelled consultation with ${targetAppt?.lawyer?.name || 'advocate'}`,
+      onUndo: () => {
+        setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status: prevStatus } : a)));
+      },
+      onCommit: async () => {
+        try {
+          const config = { headers: { Authorization: `Bearer ${token}` } };
+          await axios.put(
+            `${API_URL}/api/appointments/status/${apptId}`,
+            { status: 'cancelled' },
+            config
+          );
+        } catch (err) {
+          setAppointments((prev) => prev.map((a) => (a._id === apptId ? { ...a, status: prevStatus } : a)));
+          setStatusMessage({
+            type: 'error',
+            text: err.response?.data?.message || 'Failed to cancel appointment'
+          });
+          setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
+        }
+      }
+    });
   };
 
   const getStatusClass = (status) => {
@@ -214,7 +223,6 @@ const UserDashboard = () => {
                   {appointments.map((appt) => {
                     const lawyerName = appt.lawyer?.name || 'Legal Counsel';
                     const initial = lawyerName.trim().charAt(0).toUpperCase();
-                    const isConfirming = confirmCancelId === appt._id;
 
                     return (
                       <article key={appt._id} className="lr-dash-card">
@@ -276,33 +284,15 @@ const UserDashboard = () => {
                             </Link>
                           )}
 
-                          {appt.status !== 'cancelled' &&
-                            (isConfirming ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCancelAppointment(appt._id)}
-                                  className="lr-card-btn is-danger"
-                                >
-                                  Confirm Cancel
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmCancelId(null)}
-                                  className="lr-card-btn is-mint"
-                                >
-                                  Keep
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmCancelId(appt._id)}
-                                className="lr-card-btn is-danger"
-                              >
-                                <X size={14} /> Cancel
-                              </button>
-                            ))}
+                          {appt.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelAppointment(appt._id)}
+                              className="lr-card-btn is-danger lr-tap-target"
+                            >
+                              <X size={14} /> Cancel
+                            </button>
+                          )}
                         </div>
                       </article>
                     );

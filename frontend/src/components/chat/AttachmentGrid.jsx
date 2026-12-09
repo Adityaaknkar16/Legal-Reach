@@ -1,31 +1,81 @@
-import React, { useRef, useState } from 'react';
-import { FileText, Download, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { FileText, Download, Lock, X } from 'lucide-react';
+import { decryptFileFromE2EE } from '../../utils/cryptoUtils';
 
 /**
- * 3-tile attachment gallery bubble with +N overflow indicator and accessible lightbox dialog.
+ * 3-tile attachment gallery bubble with +N overflow indicator, client-side E2EE decryption, and accessible lightbox dialog.
  * @param {Object} props
  * @param {string} [props.caption] - Optional caption above attachments.
- * @param {Array<{ url: string, name?: string, mimeType?: string }>} props.attachments - File attachments.
+ * @param {Array<{ url: string, name?: string, mimeType?: string, e2eeKey?: string }>} props.attachments - File attachments.
  */
 const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] }) => {
   const dialogRef = useRef(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [decryptedUrls, setDecryptedUrls] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const encryptedItems = attachments
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => Boolean(item?.e2eeKey && item?.url));
+
+    if (encryptedItems.length === 0) return undefined;
+
+    Promise.all(
+      encryptedItems.map(async ({ item, idx }) => {
+        try {
+          const resolved = await decryptFileFromE2EE(item.url, item.e2eeKey, item.mimeType || 'application/octet-stream');
+          return [idx, resolved];
+        } catch {
+          return [idx, null];
+        }
+      })
+    ).then((pairs) => {
+      if (cancelled) return;
+      const next = {};
+      pairs.forEach(([idx, val]) => {
+        if (val) next[idx] = val;
+      });
+      if (Object.keys(next).length > 0) {
+        setDecryptedUrls((prev) => ({ ...prev, ...next }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attachments]);
+
+  const getDisplayUrl = (item, idx) => decryptedUrls[idx] || (item?.e2eeKey ? '' : item?.url || '');
 
   const visible = attachments.slice(0, 3);
   const extraCount = attachments.length > 3 ? attachments.length - 3 : 0;
 
-  const openAttachment = (item, idx) => {
-    const isImage = item.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(item.url);
+  const openAttachment = async (item, idx) => {
+    const isImage = item.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(item.name || item.url);
     if (isImage || (idx === 2 && extraCount > 0)) {
       setActiveIndex(idx);
       dialogRef.current?.showModal();
-    } else {
-      window.open(item.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    let targetUrl = getDisplayUrl(item, idx);
+    if (!targetUrl && item.e2eeKey && item.url) {
+      try {
+        targetUrl = await decryptFileFromE2EE(item.url, item.e2eeKey, item.mimeType || 'application/octet-stream');
+        setDecryptedUrls((prev) => ({ ...prev, [idx]: targetUrl }));
+      } catch {
+        targetUrl = item.url;
+      }
+    }
+    if (targetUrl) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
   const activeItem = attachments[activeIndex];
-  const isActiveImage = activeItem && (activeItem.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(activeItem.url));
+  const activeUrl = activeItem ? getDisplayUrl(activeItem, activeIndex) || activeItem.url : '';
+  const isActiveImage = activeItem && (activeItem.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(activeItem.name || activeItem.url));
 
   return (
     <div className="lr-attach-card">
@@ -33,8 +83,9 @@ const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] 
 
       <div className="lr-attach-grid">
         {visible.map((item, idx) => {
-          const isImg = item.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(item.url);
+          const isImg = item.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(item.name || item.url);
           const showMore = idx === 2 && extraCount > 0;
+          const tileUrl = getDisplayUrl(item, idx);
 
           return (
             <button
@@ -44,8 +95,13 @@ const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] 
               onClick={() => openAttachment(item, idx)}
               aria-label={showMore ? `View ${extraCount + 1} more attachments` : `Open ${item.name || 'attachment'}`}
             >
-              {isImg ? (
-                <img src={item.url} alt={item.name || 'Attachment'} />
+              {isImg && tileUrl ? (
+                <img src={tileUrl} alt={item.name || 'Attachment'} />
+              ) : isImg ? (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '6px' }}>
+                  <Lock size={18} />
+                  <span style={{ fontSize: '10px' }}>Decrypting...</span>
+                </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '6px' }}>
                   <FileText size={22} />
@@ -74,7 +130,7 @@ const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] 
               <strong style={{ fontSize: '14px' }}>{activeItem.name || 'Attachment Preview'}</strong>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <a
-                  href={activeItem.url}
+                  href={activeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   download={activeItem.name}
@@ -94,8 +150,8 @@ const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] 
               </div>
             </div>
 
-            {isActiveImage ? (
-              <img src={activeItem.url} alt={activeItem.name || 'Preview'} style={{ maxHeight: '62vh', objectFit: 'contain', borderRadius: '12px' }} />
+            {isActiveImage && activeUrl ? (
+              <img src={activeUrl} alt={activeItem.name || 'Preview'} style={{ maxHeight: '62vh', objectFit: 'contain', borderRadius: '12px' }} />
             ) : (
               <div style={{ padding: '32px', textAlign: 'center', background: 'var(--lr-mint-tint)', borderRadius: '12px' }}>
                 <FileText size={40} style={{ marginBottom: '8px' }} />

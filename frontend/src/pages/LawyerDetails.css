@@ -418,9 +418,41 @@
 
 .lr-slot-pill.is-selected {
   background: var(--lr-black);
-  color: var(--lr-lime);
-  border-color: var(--lr-black);
+  color: #ffffff;
+  border: 2px solid #3fbf6a;
   font-weight: 600;
+}
+
+.lr-mode-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lr-mode-pill {
+  border: 1px solid var(--lr-border);
+  background: var(--lr-mint-soft);
+  color: var(--lr-black);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.lr-mode-pill.is-selected {
+  background: var(--lr-black);
+  color: #ffffff;
+  border: 2px solid #3fbf6a;
+}
+
+.lr-booking-success-card {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 18px;
+  padding: 18px;
 }
 
 .lr-confirm-booking-btn {

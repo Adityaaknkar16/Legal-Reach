@@ -246,4 +246,64 @@ describe('LegalReach Socket.io real-time integration', () => {
     await new Promise((r) => setTimeout(r, 150));
     expect(bobReceivedUnauthorized).toBe(false);
   });
+
+  test('relays E2EE encrypted call:invite, call:answer, and call:ice payloads between authorized users', async () => {
+    const aliceSocket = await connectSocket(clientToken);
+    const bobSocket = await connectSocket(lawyerToken);
+
+    const invitePromise = waitForEvent(bobSocket, 'call:invite');
+    const inviteAck = await emitWithAck(aliceSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'video',
+      encryptedOffer: 'E2EE:v2:AAAA1111:BBBB2222:iv123:cipherOfferPayload',
+      callerKeyFp: 'AAAA1111CCCC3333',
+      callE2eePub: { kty: 'EC', crv: 'P-256', x: 'abc', y: 'def' },
+      e2eeMediaCapable: true,
+      e2eeVersion: 2,
+      roomId: 'video_room_e2ee_1'
+    });
+
+    expect(inviteAck.ok).toBe(true);
+    expect(inviteAck.roomId).toBe('video_room_e2ee_1');
+
+    const incomingInvite = await invitePromise;
+    expect(incomingInvite.encryptedOffer).toBe('E2EE:v2:AAAA1111:BBBB2222:iv123:cipherOfferPayload');
+    expect(incomingInvite.offer).toBeNull();
+    expect(incomingInvite.e2eeMediaCapable).toBe(true);
+    expect(incomingInvite.e2eeVersion).toBe(2);
+
+    const answerPromise = waitForEvent(aliceSocket, 'call:answer');
+    const answerAck = await emitWithAck(bobSocket, 'call:answer', {
+      to: clientUser._id.toString(),
+      encryptedAnswer: 'E2EE:v2:BBBB2222:AAAA1111:iv456:cipherAnswerPayload',
+      e2eeMediaActive: true,
+      e2eeVersion: 2,
+      roomId: 'video_room_e2ee_1'
+    });
+
+    expect(answerAck.ok).toBe(true);
+    const incomingAnswer = await answerPromise;
+    expect(incomingAnswer.encryptedAnswer).toBe('E2EE:v2:BBBB2222:AAAA1111:iv456:cipherAnswerPayload');
+    expect(incomingAnswer.answer).toBeNull();
+    expect(incomingAnswer.e2eeMediaActive).toBe(true);
+
+    const icePromise = waitForEvent(bobSocket, 'call:ice');
+    const iceAck = await emitWithAck(aliceSocket, 'call:ice', {
+      to: lawyerUser._id.toString(),
+      encryptedCandidate: 'E2EE:v2:AAAA1111:BBBB2222:iv789:cipherIcePayload',
+      roomId: 'video_room_e2ee_1'
+    });
+
+    expect(iceAck.ok).toBe(true);
+    const incomingIce = await icePromise;
+    expect(incomingIce.encryptedCandidate).toBe('E2EE:v2:AAAA1111:BBBB2222:iv789:cipherIcePayload');
+    expect(incomingIce.candidate).toBeNull();
+
+    const endAck = await emitWithAck(aliceSocket, 'call:end', {
+      to: lawyerUser._id.toString(),
+      roomId: 'video_room_e2ee_1',
+      status: 'completed'
+    });
+    expect(endAck.ok).toBe(true);
+  });
 });

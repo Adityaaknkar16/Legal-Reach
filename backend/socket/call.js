@@ -28,8 +28,19 @@ export const registerCallHandlers = (io, socket) => {
 
   socket.on('call:invite', async (payload, ack) => {
     try {
-      const { to, callType = 'video', offer, roomId } = payload || {};
-      if (!isValidId(to) || !offer) {
+      const {
+        to,
+        callType = 'video',
+        offer,
+        encryptedOffer,
+        callerIdentityPub,
+        callerKeyFp,
+        callE2eePub,
+        e2eeMediaCapable = false,
+        e2eeVersion = null,
+        roomId
+      } = payload || {};
+      if (!isValidId(to) || (!offer && !encryptedOffer)) {
         return ack?.({ ok: false, error: 'Recipient and WebRTC offer are required' });
       }
       if (!(await canCommunicate(from, to))) {
@@ -60,7 +71,13 @@ export const registerCallHandlers = (io, socket) => {
         from,
         callerName: socket.user?.name || 'LegalReach User',
         callType: normalizedType,
-        offer,
+        offer: offer || null,
+        encryptedOffer: encryptedOffer || null,
+        callerIdentityPub: callerIdentityPub || null,
+        callerKeyFp: callerKeyFp || null,
+        callE2eePub: callE2eePub || null,
+        e2eeMediaCapable: Boolean(e2eeMediaCapable),
+        e2eeVersion: e2eeVersion || null,
         roomId: callRoom
       });
 
@@ -71,8 +88,18 @@ export const registerCallHandlers = (io, socket) => {
   });
 
   socket.on('call:answer', async (payload, ack) => {
-    const { to, answer, roomId } = payload || {};
-    if (!isValidId(to) || !answer || !(await canCommunicate(from, to))) {
+    const {
+      to,
+      answer,
+      encryptedAnswer,
+      calleeIdentityPub,
+      calleeKeyFp,
+      callE2eePub,
+      e2eeMediaActive = false,
+      e2eeVersion = null,
+      roomId
+    } = payload || {};
+    if (!isValidId(to) || (!answer && !encryptedAnswer) || !(await canCommunicate(from, to))) {
       return ack?.({ ok: false, error: 'Invalid call answer' });
     }
     if (roomId) {
@@ -81,16 +108,31 @@ export const registerCallHandlers = (io, socket) => {
         { $set: { startTime: new Date() } }
       ).catch(() => {});
     }
-    io.to(`user:${to}`).emit('call:answer', { from, answer, roomId });
+    io.to(`user:${to}`).emit('call:answer', {
+      from,
+      answer: answer || null,
+      encryptedAnswer: encryptedAnswer || null,
+      calleeIdentityPub: calleeIdentityPub || null,
+      calleeKeyFp: calleeKeyFp || null,
+      callE2eePub: callE2eePub || null,
+      e2eeMediaActive: Boolean(e2eeMediaActive),
+      e2eeVersion: e2eeVersion || null,
+      roomId
+    });
     return ack?.({ ok: true });
   });
 
   socket.on('call:ice', async (payload, ack) => {
-    const { to, candidate, roomId } = payload || {};
-    if (!isValidId(to) || !candidate || !(await canCommunicate(from, to))) {
+    const { to, candidate, encryptedCandidate, roomId } = payload || {};
+    if (!isValidId(to) || (!candidate && !encryptedCandidate) || !(await canCommunicate(from, to))) {
       return ack?.({ ok: false, error: 'Invalid ICE candidate' });
     }
-    io.to(`user:${to}`).emit('call:ice', { from, candidate, roomId });
+    io.to(`user:${to}`).emit('call:ice', {
+      from,
+      candidate: candidate || null,
+      encryptedCandidate: encryptedCandidate || null,
+      roomId
+    });
     return ack?.({ ok: true });
   });
 

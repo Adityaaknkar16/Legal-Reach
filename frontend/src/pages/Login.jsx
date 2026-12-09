@@ -15,6 +15,7 @@ import {
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
 import { requestNotificationPermission } from '../utils/browserNotifications';
+import { ensureE2eeIdentity } from '../utils/cryptoUtils';
 import '../styles/AuthTheme.css';
 
 const Login = () => {
@@ -36,6 +37,7 @@ const Login = () => {
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
       initSocket(res.data.token);
+      ensureE2eeIdentity(res.data.user?._id, res.data.token).catch(() => {});
       requestNotificationPermission();
 
       if (res.data.user.role === 'admin') {

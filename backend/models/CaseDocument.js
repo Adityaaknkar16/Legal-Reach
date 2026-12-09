@@ -1,18 +1,26 @@
 import mongoose from 'mongoose';
 import { encryptField, decryptField } from '../utils/cryptoUtils.js';
 
+const encryptedString = {
+  type: String,
+  set: encryptField,
+  get: decryptField
+};
+
 const caseDocumentSchema = new mongoose.Schema({
   title: {
     type: String,
     required: true,
-    trim: true
+    trim: true,
+    set: encryptField,
+    get: decryptField
   },
   fileUrl: {
-    type: String,
+    ...encryptedString,
     required: true
   },
   fileName: {
-    type: String,
+    ...encryptedString,
     required: true
   },
   fileType: {

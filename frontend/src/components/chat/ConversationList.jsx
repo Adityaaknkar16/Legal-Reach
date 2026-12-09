@@ -1,20 +1,11 @@
 import React, { useRef } from 'react';
-import { Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Search, ArrowRight, Archive } from 'lucide-react';
 import ConversationItem from './ConversationItem';
 import { SkeletonBox, SkeletonCircle } from '../Skeleton';
 
 /**
- * Scrollable conversation list panel with search input, keyboard navigation, and loading skeletons.
- * @param {Object} props
- * @param {Array<Object>} props.conversations - List of conversation items.
- * @param {string | null} props.selectedId - Active peer ID.
- * @param {string} props.searchQuery - Controlled search string.
- * @param {(query: string) => void} props.onSearchChange - Search change handler.
- * @param {(conv: Object) => void} props.onSelect - Conversation selection handler.
- * @param {boolean} props.loading - Shows skeletons while loading.
- * @param {(cipherText: string, peerId: string) => string} props.formatPreview - Decrypts/formats preview text.
- * @param {boolean} props.useMock - Whether mock preview mode is active.
- * @param {() => void} props.onToggleMock - Toggles mock preview mode.
+ * Scrollable conversation list panel with search (Ctrl+K), keyboard arrow navigation, archived toggle, and empty state CTA.
  */
 const ConversationList = ({
   conversations,
@@ -25,7 +16,10 @@ const ConversationList = ({
   loading,
   formatPreview,
   useMock,
-  onToggleMock
+  onToggleMock,
+  showArchived = false,
+  onToggleShowArchived,
+  archivedCount = 0
 }) => {
   const listRef = useRef(null);
 
@@ -46,11 +40,12 @@ const ConversationList = ({
   return (
     <section className="lr-conv-panel" aria-label="Conversations">
       <div className="lr-search-wrap">
-        <Search size={16} className="lr-search-icon" />
+        <Search size={16} className="lr-search-icon" aria-hidden="true" />
         <input
           type="search"
+          data-shortcut-search="true"
           className="lr-search-input"
-          placeholder="Search conversations..."
+          placeholder="Search conversations... (Ctrl+K)"
           aria-label="Search conversations"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -59,15 +54,29 @@ const ConversationList = ({
 
       <div className="lr-conv-heading-row">
         <h1 className="lr-conv-heading">Messages</h1>
-        <button
-          type="button"
-          className={`lr-demo-toggle ${useMock ? 'active' : ''}`}
-          onClick={onToggleMock}
-          aria-label={useMock ? 'Switch to live chats' : 'Preview demo chats'}
-          title="Toggle UI preview with sample data"
-        >
-          {useMock ? 'Demo On' : 'Demo'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {(archivedCount > 0 || showArchived) && (
+            <button
+              type="button"
+              className={`lr-demo-toggle ${showArchived ? 'active' : ''}`}
+              onClick={onToggleShowArchived}
+              aria-label={showArchived ? 'Hide archived chats' : 'Show archived chats'}
+              title={showArchived ? 'Show active conversations' : `View ${archivedCount} archived`}
+            >
+              <Archive size={12} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
+              {showArchived ? 'Active' : `Archived (${archivedCount})`}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`lr-demo-toggle ${useMock ? 'active' : ''}`}
+            onClick={onToggleMock}
+            aria-label={useMock ? 'Switch to live chats' : 'Preview demo chats'}
+            title="Toggle UI preview with sample data"
+          >
+            {useMock ? 'Demo On' : 'Demo'}
+          </button>
+        </div>
       </div>
 
       <div ref={listRef} className="lr-conv-scroll" role="list">
@@ -82,8 +91,29 @@ const ConversationList = ({
             </div>
           ))
         ) : sorted.length === 0 ? (
-          <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--lr-grey-400)', fontSize: '13.5px' }}>
-            No conversations found. Connect with a lawyer or click Demo to preview.
+          <div className="lr-conv-empty">
+            <div style={{ fontWeight: 600, color: 'var(--lr-black)', fontSize: '14px' }}>
+              {showArchived
+                ? 'No archived conversations'
+                : searchQuery.trim()
+                  ? 'No matches found'
+                  : 'No active consultations yet'}
+            </div>
+            <p style={{ margin: '6px 0 14px', color: 'var(--lr-grey-500)', fontSize: '13px', lineHeight: 1.45 }}>
+              {searchQuery.trim()
+                ? 'Clear your search query or inspect archived chats.'
+                : 'Connect with a verified advocate to start private encrypted chat and calls.'}
+            </p>
+            {searchQuery.trim() ? (
+              <button type="button" className="lr-demo-toggle active" onClick={() => onSearchChange('')}>
+                Clear search
+              </button>
+            ) : (
+              <Link to="/find-lawyers" className="lr-conv-cta-btn lr-tap-target">
+                <span>Find a lawyer</span>
+                <ArrowRight size={15} />
+              </Link>
+            )}
           </div>
         ) : (
           sorted.map((conv, index) => (

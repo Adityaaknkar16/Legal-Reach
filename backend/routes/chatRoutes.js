@@ -8,7 +8,7 @@ import upload, { chatUpload } from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
 import { generateRoomKey, decryptMessage } from '../utils/cryptoUtils.js';
-import { getConversationId, isValidId } from '../socket/authz.js';
+import { getConversationId, isValidId, canCommunicate } from '../socket/authz.js';
 
 const router = express.Router();
 
@@ -33,16 +33,20 @@ const formatMessageObj = (msg) => {
   };
 };
 
-// Upload document/photo/voice attachment for chat
+// Upload document/photo/voice/encrypted attachment for chat
 router.post('/upload', protect, chatUpload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' });
     }
 
+    const isEncryptedBlob =
+      req.file.mimetype === 'application/octet-stream' ||
+      req.file.originalname?.toLowerCase().endsWith('.lrenc');
+
     const result = await cloudinary.uploader.upload(req.file.path, {
       folder: 'legalreach/chat_attachments',
-      resource_type: 'auto'
+      resource_type: isEncryptedBlob ? 'raw' : 'auto'
     });
 
     if (fs.existsSync(req.file.path)) {
@@ -53,14 +57,44 @@ router.post('/upload', protect, chatUpload.single('file'), async (req, res) => {
       fileUrl: result.secure_url,
       fileName: req.file.originalname,
       fileType: req.file.mimetype,
-      size: req.file.size
+      size: req.file.size,
+      isE2EEBlob: isEncryptedBlob
     });
   } catch (error) {
     if (req.file && fs.existsSync(req.file.path)) {
       fs.unlinkSync(req.file.path);
     }
-    console.error('Chat upload error:', error);
-    res.status(500).json({ message: 'Failed to upload file', error: error.message });
+    console.error('Chat upload error:', error.message);
+    res.status(500).json({ message: 'Failed to upload file' });
+  }
+});
+
+// Authenticated CORS-safe proxy for downloading encrypted Cloudinary attachment blobs
+router.get('/blob-proxy', protect, async (req, res) => {
+  try {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return res.status(400).json({ message: 'Invalid attachment URL' });
+    }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {
+      return res.status(403).json({ message: 'Only verified Cloudinary attachment URLs are allowed' });
+    }
+
+    const upstream = await fetch(rawUrl);
+    if (!upstream.ok) {
+      return res.status(502).json({ message: 'Failed to retrieve encrypted attachment' });
+    }
+
+    const arrayBuf = await upstream.arrayBuffer();
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(Buffer.from(arrayBuf));
+  } catch (error) {
+    console.error('Blob proxy error:', error.message);
+    return res.status(500).json({ message: 'Unable to retrieve encrypted attachment' });
   }
 });
 
@@ -69,20 +103,23 @@ router.get('/conversations', protect, async (req, res) => {
   try {
     const myId = (req.user._id || req.user.id).toString();
 
-    const [connections, appointments, recentMessages] = await Promise.all([
+    const [currentUserDoc, connections, appointments, recentMessages] = await Promise.all([
+      User.findById(myId).select('archivedConversations'),
       Request.find({
         $or: [{ sender: myId }, { receiver: myId }],
         status: 'accepted'
-      }).populate('sender receiver', 'name email role profilePic specialization lastSeen'),
+      }).populate('sender receiver', 'name email role profilePic specialization lastSeen e2eePublicKey e2eeKeyFingerprint'),
       Appointment.find({
         $or: [{ client: myId }, { lawyer: myId }],
         status: { $ne: 'cancelled' }
-      }).populate('client lawyer', 'name email role profilePic specialization lastSeen'),
+      }).populate('client lawyer', 'name email role profilePic specialization lastSeen e2eePublicKey e2eeKeyFingerprint'),
       Message.find({
-        $or: [{ sender: myId }, { receiver: myId }]
+        $or: [{ sender: myId }, { receiver: myId }],
+        deletedAt: null
       }).sort({ createdAt: -1 })
     ]);
 
+    const archivedSet = new Set(Array.isArray(currentUserDoc?.archivedConversations) ? currentUserDoc.archivedConversations : []);
     const peerMap = new Map();
     const upsertPeer = (peer) => {
       if (!peer?._id) return;
@@ -97,27 +134,38 @@ router.get('/conversations', protect, async (req, res) => {
         profilePic: peer.profilePic || '',
         specialization: peer.specialization || '',
         lastSeen: peer.lastSeen || null,
+        e2eePublicKey: peer.e2eePublicKey || '',
+        e2eeKeyFingerprint: peer.e2eeKeyFingerprint || '',
+        archived: archivedSet.has(peerId),
         unreadCount: 0,
         lastMessage: null
       });
     };
 
-    connections.forEach((conn) => upsertPeer(conn.sender._id.toString() === myId ? conn.receiver : conn.sender));
-    appointments.forEach((appt) => upsertPeer(appt.client._id.toString() === myId ? appt.lawyer : appt.client));
+    connections.forEach((conn) => {
+      if (!conn.sender?._id || !conn.receiver?._id) return;
+      upsertPeer(conn.sender._id.toString() === myId ? conn.receiver : conn.sender);
+    });
+    appointments.forEach((appt) => {
+      if (!appt.client?._id || !appt.lawyer?._id) return;
+      upsertPeer(appt.client._id.toString() === myId ? appt.lawyer : appt.client);
+    });
 
     const missingIds = new Set();
     recentMessages.forEach((msg) => {
+      if (!msg.sender || !msg.receiver) return;
       const peerId = msg.sender.toString() === myId ? msg.receiver.toString() : msg.sender.toString();
       if (peerId !== myId && !peerMap.has(peerId)) missingIds.add(peerId);
     });
 
     if (missingIds.size > 0) {
       const extraPeers = await User.find({ _id: { $in: Array.from(missingIds) } })
-        .select('name email role profilePic specialization lastSeen');
+        .select('name email role profilePic specialization lastSeen e2eePublicKey e2eeKeyFingerprint');
       extraPeers.forEach(upsertPeer);
     }
 
     recentMessages.forEach((msg) => {
+      if (!msg.sender || !msg.receiver) return;
       const senderId = msg.sender.toString();
       const receiverId = msg.receiver.toString();
       const peerId = senderId === myId ? receiverId : senderId;
@@ -140,22 +188,25 @@ router.get('/conversations', protect, async (req, res) => {
 
     res.json(conversations);
   } catch (error) {
-    console.error('Conversations error:', error);
-    res.status(500).json({ error: error.message });
+    console.error('Conversations error:', error.message);
+    res.status(500).json({ message: 'Failed to load conversations' });
   }
 });
 
 // Mark messages from senderId to current user as read
 router.put('/read/:senderId', protect, async (req, res) => {
   try {
+    if (!isValidId(req.params.senderId)) {
+      return res.status(400).json({ message: 'Invalid senderId' });
+    }
     const myId = req.user._id || req.user.id;
     await Message.updateMany(
       { sender: req.params.senderId, receiver: myId, status: { $ne: 'read' } },
       { $set: { status: 'read' } }
     );
-    res.json({ success: true });
+    return res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ message: 'Failed to mark messages as read' });
   }
 });
 
@@ -163,16 +214,23 @@ router.put('/read/:senderId', protect, async (req, res) => {
 router.get('/history/:userId', protect, async (req, res) => {
   try {
     const { userId } = req.params;
-    const myId = req.user._id || req.user.id;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(userId)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    if (!(await canCommunicate(myId, userId))) {
+      return res.status(403).json({ message: 'Not authorized to access this conversation' });
+    }
     const messages = await Message.find({
       $or: [
         { sender: myId, receiver: userId },
         { sender: userId, receiver: myId }
-      ]
+      ],
+      deletedAt: null
     }).sort({ createdAt: 1 });
-    res.json(messages.map(formatMessageObj));
+    return res.json(messages.map(formatMessageObj));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ message: 'Failed to fetch chat history' });
   }
 });
 
@@ -182,23 +240,56 @@ router.get('/contacts', protect, async (req, res) => {
     const messages = await Message.find({ $or: [{ sender: myId }, { receiver: myId }] });
     const contactIds = new Set();
     messages.forEach((msg) => {
-      if (msg.sender.toString() !== myId.toString()) contactIds.add(msg.sender.toString());
-      if (msg.receiver.toString() !== myId.toString()) contactIds.add(msg.receiver.toString());
+      if (msg.sender && msg.sender.toString() !== myId.toString()) contactIds.add(msg.sender.toString());
+      if (msg.receiver && msg.receiver.toString() !== myId.toString()) contactIds.add(msg.receiver.toString());
     });
-    const contacts = await User.find({ _id: { $in: Array.from(contactIds) } }).select('name email role profilePic lastSeen');
-    res.json(contacts);
+    const contacts = await User.find({ _id: { $in: Array.from(contactIds) } }).select('name email role profilePic lastSeen e2eePublicKey e2eeKeyFingerprint');
+    return res.json(contacts);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ message: 'Failed to load contacts' });
   }
 });
 
 router.get('/users', protect, async (req, res) => {
   try {
-    const myId = req.user._id || req.user.id;
-    const users = await User.find({ _id: { $ne: myId } }).select('name email role profilePic lastSeen');
-    res.json(users);
+    const myId = (req.user._id || req.user.id).toString();
+    if (req.user.role === 'admin') {
+      const users = await User.find({ _id: { $ne: myId } }).select('name email role profilePic lastSeen e2eePublicKey e2eeKeyFingerprint');
+      return res.json(users);
+    }
+
+    const [connections, appointments, messages] = await Promise.all([
+      Request.find({
+        $or: [{ sender: myId }, { receiver: myId }],
+        status: 'accepted'
+      }).select('sender receiver'),
+      Appointment.find({
+        $or: [{ client: myId }, { lawyer: myId }],
+        status: { $ne: 'cancelled' }
+      }).select('client lawyer'),
+      Message.find({ $or: [{ sender: myId }, { receiver: myId }] }).select('sender receiver')
+    ]);
+
+    const allowedPeerIds = new Set();
+    connections.forEach((c) => {
+      const peerId = c.sender?.toString() === myId ? c.receiver?.toString() : c.sender?.toString();
+      if (peerId && peerId !== myId) allowedPeerIds.add(peerId);
+    });
+    appointments.forEach((a) => {
+      const peerId = a.client?.toString() === myId ? a.lawyer?.toString() : a.client?.toString();
+      if (peerId && peerId !== myId) allowedPeerIds.add(peerId);
+    });
+    messages.forEach((m) => {
+      const peerId = m.sender?.toString() === myId ? m.receiver?.toString() : m.sender?.toString();
+      if (peerId && peerId !== myId) allowedPeerIds.add(peerId);
+    });
+
+    const users = await User.find({ _id: { $in: Array.from(allowedPeerIds) } }).select(
+      'name email role profilePic lastSeen e2eePublicKey e2eeKeyFingerprint'
+    );
+    return res.json(users);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ message: 'Failed to fetch authorized users' });
   }
 });
 
@@ -217,10 +308,14 @@ router.get('/:conversationId', protect, async (req, res) => {
     }
 
     const peerId = parts[0] === myId ? parts[1] : parts[0];
+    if (!(await canCommunicate(myId, peerId))) {
+      return res.status(403).json({ message: 'Not authorized to access this conversation' });
+    }
     const convId = getConversationId(myId, peerId);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
 
     const filter = {
+      deletedAt: null,
       $or: [
         { conversationId: convId },
         { sender: myId, receiver: peerId },
@@ -246,14 +341,77 @@ router.get('/:conversationId', protect, async (req, res) => {
       ? sliced[sliced.length - 1].createdAt.toISOString()
       : null;
 
-    res.json({
+    return res.json({
       messages: sliced.map(formatMessageObj),
       nextCursor,
       hasMore
     });
   } catch (error) {
-    console.error('Cursor history error:', error);
-    res.status(500).json({ error: error.message });
+    console.error('Cursor history error:', error.message);
+    return res.status(500).json({ message: 'Failed to load messages' });
+  }
+});
+
+// Archive or unarchive a peer conversation for the authenticated user (supports Undo)
+router.put('/archive/:peerId', protect, async (req, res) => {
+  try {
+    const { peerId } = req.params;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(peerId)) {
+      return res.status(400).json({ message: 'Invalid peer ID' });
+    }
+    const archived = req.body?.archived !== false;
+    const op = archived
+      ? { $addToSet: { archivedConversations: String(peerId) } }
+      : { $pull: { archivedConversations: String(peerId) } };
+    await User.findByIdAndUpdate(myId, op);
+    return res.json({ success: true, peerId: String(peerId), archived });
+  } catch (error) {
+    console.error('Archive error:', error.message);
+    return res.status(500).json({ message: 'Failed to update archive state' });
+  }
+});
+
+// Soft-delete sender message (supports 5s Undo restore)
+router.delete('/message/:messageId', protect, async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(messageId)) {
+      return res.status(400).json({ message: 'Invalid message ID' });
+    }
+    const msg = await Message.findById(messageId);
+    if (!msg) return res.status(404).json({ message: 'Message not found' });
+    if (msg.sender.toString() !== myId) {
+      return res.status(403).json({ message: 'Only the sender can delete this message' });
+    }
+    msg.deletedAt = new Date();
+    await msg.save();
+    return res.json({ success: true, messageId });
+  } catch (error) {
+    console.error('Delete message error:', error.message);
+    return res.status(500).json({ message: 'Failed to delete message' });
+  }
+});
+
+router.post('/message/:messageId/restore', protect, async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(messageId)) {
+      return res.status(400).json({ message: 'Invalid message ID' });
+    }
+    const msg = await Message.findById(messageId);
+    if (!msg) return res.status(404).json({ message: 'Message not found' });
+    if (msg.sender.toString() !== myId) {
+      return res.status(403).json({ message: 'Not authorized' });
+    }
+    msg.deletedAt = null;
+    await msg.save();
+    return res.json({ success: true, message: formatMessageObj(msg) });
+  } catch (error) {
+    console.error('Restore message error:', error.message);
+    return res.status(500).json({ message: 'Failed to restore message' });
   }
 });
 

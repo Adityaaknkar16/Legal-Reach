@@ -26,7 +26,16 @@ import {
 } from 'lucide-react';
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
-import { generateRoomKey, encryptMessage, decryptMessage } from '../utils/cryptoUtils';
+import {
+  decryptChatPayload,
+  decryptFileFromE2EE,
+  decryptMessage,
+  encryptChatPayload,
+  encryptFileForE2EE,
+  ensureE2eeIdentity,
+  generateRoomKey,
+  parseDecryptedChatEnvelope
+} from '../utils/cryptoUtils';
 import { useCall } from '../context/useCall';
 import { ServiceSkeleton, ChatHistorySkeleton } from '../components/Skeleton';
 import './ServicePage.css';
@@ -52,6 +61,9 @@ const ServicePage = () => {
   const [loadingChat, setLoadingChat] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
+  const [decryptedMap, setDecryptedMap] = useState({});
+  const [decryptedMediaUrls, setDecryptedMediaUrls] = useState({});
+  const decryptedMapRef = useRef({});
   const navigate = useNavigate();
   const { startCall: startWebRtcCall } = useCall();
 
@@ -107,9 +119,14 @@ const ServicePage = () => {
           'Content-Type': 'application/json'
         }
       })
-        .then((res) => res.json())
+        .then(async (res) => {
+          if (!res.ok) throw new Error('Unable to load chat history');
+          return res.json();
+        })
         .then((data) => setChatMessages(Array.isArray(data) ? data : []))
-        .catch((err) => console.log('Error fetching chat history:', err))
+        .catch(() => {
+          setChatMessages([]);
+        })
         .finally(() => setLoadingChat(false));
 
       const handleReceiveMessage = (data) => {
@@ -136,30 +153,145 @@ const ServicePage = () => {
     const token = localStorage.getItem('token');
     if (token && currentUserId) {
       initSocket(token);
+      ensureE2eeIdentity(currentUserId, token).catch(() => {});
     }
   }, [currentUserId]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!currentUserId || !selectedChat?._id || !token || chatMessages.length === 0) return undefined;
+
+    const pending = [];
+    const seen = new Set();
+    chatMessages.forEach((msg) => {
+      if (msg?.type === 'call') return;
+      const raw = msg?.message || '';
+      if (typeof raw === 'string' && raw.startsWith('E2EE:v2:') && !decryptedMapRef.current[raw] && !seen.has(raw)) {
+        seen.add(raw);
+        pending.push(raw);
+      }
+    });
+
+    if (pending.length === 0) return undefined;
+    let cancelled = false;
+    Promise.all(
+      pending.map(async (raw) => {
+        const dec = await decryptChatPayload(raw, currentUserId, selectedChat._id, selectedChat, token);
+        return { raw, dec };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const batch = {};
+      results.forEach(({ raw, dec }) => {
+        if (dec) {
+          batch[raw] = dec;
+          decryptedMapRef.current[raw] = dec;
+        }
+      });
+      if (Object.keys(batch).length > 0) {
+        setDecryptedMap((prev) => ({ ...prev, ...batch }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [chatMessages, currentUserId, selectedChat]);
+
+  const resolveServiceMessage = (msg) => {
+    const raw = msg?.message || '';
+    if (!raw || msg?.type === 'call' || (msg?.isE2EE === false && msg?.isEncrypted === false)) {
+      return { text: raw, file: null };
+    }
+    let parsed;
+    if (typeof raw === 'string' && raw.startsWith('E2EE:v2:')) {
+      parsed = decryptedMap[raw] || decryptedMapRef.current[raw] || { text: 'Decrypting message...', files: null };
+    } else if (typeof raw === 'string' && raw.startsWith('E2EE:v1:')) {
+      parsed = parseDecryptedChatEnvelope(decryptMessage(raw, generateRoomKey(user?._id, selectedChat?._id)));
+    } else {
+      parsed = parseDecryptedChatEnvelope(raw);
+    }
+    return {
+      text: parsed.text || '',
+      file: parsed.files?.[0] || null
+    };
+  };
+
+  useEffect(() => {
+    const encryptedFiles = [];
+    chatMessages.forEach((msg) => {
+      const raw = msg?.message || '';
+      const cached = decryptedMap[raw] || decryptedMapRef.current[raw];
+      const f = cached?.files?.[0];
+      if (f?.url && f?.key && !decryptedMediaUrls[f.url]) {
+        encryptedFiles.push(f);
+      }
+    });
+    if (encryptedFiles.length === 0) return undefined;
+
+    let cancelled = false;
+    Promise.all(
+      encryptedFiles.map(async (f) => {
+        try {
+          const resolved = await decryptFileFromE2EE(f.url, f.key, f.mimeType || 'application/octet-stream');
+          return [f.url, resolved];
+        } catch {
+          return [f.url, null];
+        }
+      })
+    ).then((pairs) => {
+      if (cancelled) return;
+      const updates = {};
+      pairs.forEach(([url, val]) => {
+        if (val) updates[url] = val;
+      });
+      if (Object.keys(updates).length > 0) {
+        setDecryptedMediaUrls((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [chatMessages, decryptedMap, decryptedMediaUrls]);
 
   const sendMessage = async () => {
     if (chatMessage.trim() === '' || !selectedChat) return;
 
-    const roomKey = generateRoomKey(user._id, selectedChat._id);
-    const encryptedText = encryptMessage(chatMessage, roomKey);
+    const plainText = chatMessage.trim();
+    const token = localStorage.getItem('token');
+    const { cipher } = await encryptChatPayload(user._id, selectedChat._id, plainText, selectedChat, token);
+    const cached = { text: plainText, files: null, audio: null, decrypted: true };
+    decryptedMapRef.current[cipher] = cached;
+    setDecryptedMap((prev) => ({ ...prev, [cipher]: cached }));
 
     const messageData = {
       sender: user._id,
       receiver: selectedChat._id,
-      message: encryptedText,
+      message: cipher,
       isE2EE: true,
       createdAt: new Date()
     };
 
     const socket = initSocket();
-    socket?.emit('message:send', {
-      to: selectedChat._id,
-      text: encryptedText,
-      type: 'text',
-      isE2EE: true
-    });
+    if (!socket) {
+      setStatusMessage({ type: 'error', text: 'Unable to send message right now. Please refresh or sign in again.' });
+      return;
+    }
+    socket.emit(
+      'message:send',
+      {
+        to: selectedChat._id,
+        text: cipher,
+        type: 'text',
+        isE2EE: true
+      },
+      (ack) => {
+        if (ack && !ack.ok) {
+          setStatusMessage({ type: 'error', text: ack.error || 'Message delivery failed.' });
+        }
+      }
+    );
     setChatMessages((prev) => [...prev, messageData]);
     setChatMessage('');
   };
@@ -174,8 +306,9 @@ const ServicePage = () => {
       setUploading(true);
       setUploadPercent(0);
       const token = localStorage.getItem('token');
+      const enc = await encryptFileForE2EE(file);
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', enc?.encryptedFile || file);
 
       const res = await axios.post(`${API_URL}/api/chat/upload`, formData, {
         headers: {
@@ -190,28 +323,43 @@ const ServicePage = () => {
       });
 
       const { fileUrl, fileName, fileType } = res.data;
-      const isImg = fileType?.startsWith('image/');
-      const roomKey = generateRoomKey(user._id, selectedChat._id);
-      const plainLabel = isImg ? 'Shared an image' : `Shared document: ${fileName}`;
-      const encryptedLabel = encryptMessage(plainLabel, roomKey);
+      const realMime = enc ? enc.origMimeType : fileType;
+      const realName = enc ? enc.origName : fileName;
+      const isImg = realMime?.startsWith('image/');
+      const plainLabel = isImg ? 'Shared an image' : `Shared document: ${realName}`;
+
+      const secretFile = enc
+        ? { url: fileUrl, key: enc.keyB64, name: realName, mimeType: realMime, size: enc.origSize }
+        : null;
+      const payloadToEncrypt = secretFile
+        ? { __lre2ee: 2, text: plainLabel, files: [secretFile] }
+        : plainLabel;
+
+      const { cipher } = await encryptChatPayload(user._id, selectedChat._id, payloadToEncrypt, selectedChat, token);
+      const cached = { text: plainLabel, files: secretFile ? [secretFile] : null, audio: null, decrypted: true };
+      decryptedMapRef.current[cipher] = cached;
+      setDecryptedMap((prev) => ({ ...prev, [cipher]: cached }));
+
+      const publicName = enc ? 'Encrypted attachment' : fileName;
+      const publicMime = enc ? 'application/octet-stream' : fileType;
 
       const messageData = {
         sender: user._id,
         receiver: selectedChat._id,
-        message: encryptedLabel,
+        message: cipher,
         isE2EE: true,
         fileUrl,
-        fileName,
-        fileType,
+        fileName: publicName,
+        fileType: publicMime,
         createdAt: new Date()
       };
 
       const socket = initSocket(token);
       socket?.emit('message:send', {
         to: selectedChat._id,
-        text: encryptedLabel,
+        text: cipher,
         type: 'attachments',
-        attachments: [{ url: fileUrl, name: fileName, mimeType: fileType }],
+        attachments: [{ url: fileUrl, name: publicName, mimeType: publicMime }],
         isE2EE: true
       });
       setChatMessages((prev) => [...prev, messageData]);
@@ -691,20 +839,27 @@ const ServicePage = () => {
               ) : (
                 chatMessages.map((msg, index) => {
                   const isMine =
-                    msg.sender === user._id || msg.senderId === user._id;
+                    String(msg.sender?._id || msg.sender || msg.senderId || '') === String(currentUserId);
+                  const resolved = resolveServiceMessage(msg);
+                  const encFile = resolved.file;
+                  const attachUrl = encFile?.url || msg.fileUrl || msg.attachments?.[0]?.url;
+                  const attachName = encFile?.name || msg.fileName || msg.attachments?.[0]?.name || 'Document';
+                  const attachMime = encFile?.mimeType || msg.fileType || msg.attachments?.[0]?.mimeType || '';
+                  const attachDisplayUrl = (encFile?.url && decryptedMediaUrls[encFile.url]) || (encFile?.key ? '' : attachUrl);
+
                   return (
                     <div
                       key={msg._id || index}
                       className={`lr-service-msg-row ${isMine ? 'is-mine' : 'is-other'}`}
                     >
                       <div className="lr-service-bubble">
-                        {msg.fileUrl && (
+                        {attachUrl && (
                           <div style={{ marginBottom: '6px' }}>
-                            {msg.fileType?.startsWith('image/') ? (
-                              <a href={msg.fileUrl} target="_blank" rel="noopener noreferrer">
+                            {attachMime.startsWith('image/') && attachDisplayUrl ? (
+                              <a href={attachDisplayUrl} target="_blank" rel="noopener noreferrer">
                                 <img
-                                  src={msg.fileUrl}
-                                  alt={msg.fileName || 'Attachment'}
+                                  src={attachDisplayUrl}
+                                  alt={attachName}
                                   style={{
                                     maxWidth: '190px',
                                     maxHeight: '160px',
@@ -714,9 +869,23 @@ const ServicePage = () => {
                                   }}
                                 />
                               </a>
+                            ) : attachMime.startsWith('image/') ? (
+                              <span style={{ fontSize: '12px', opacity: 0.85 }}>Decrypting image...</span>
                             ) : (
                               <a
-                                href={msg.fileUrl}
+                                href={attachDisplayUrl || '#'}
+                                onClick={async (e) => {
+                                  if (!attachDisplayUrl && encFile?.key) {
+                                    e.preventDefault();
+                                    try {
+                                      const blobUrl = await decryptFileFromE2EE(encFile.url, encFile.key, attachMime || 'application/octet-stream');
+                                      setDecryptedMediaUrls((prev) => ({ ...prev, [encFile.url]: blobUrl }));
+                                      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                                    } catch {
+                                      // fallback
+                                    }
+                                  }
+                                }}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 style={{
@@ -732,20 +901,13 @@ const ServicePage = () => {
                                   fontSize: '12px'
                                 }}
                               >
-                                <FileText size={13} /> {msg.fileName || 'Document'}{' '}
+                                <FileText size={13} /> {attachName}{' '}
                                 <ExternalLink size={11} />
                               </a>
                             )}
                           </div>
                         )}
-                        <div>
-                          {msg.type === 'call' || (msg.isE2EE === false && msg.isEncrypted === false)
-                            ? msg.message
-                            : decryptMessage(
-                                msg.message,
-                                generateRoomKey(user?._id, selectedChat?._id)
-                              )}
-                        </div>
+                        <div>{resolved.text}</div>
                         <span className="lr-service-msg-time">
                           {new Date(msg.createdAt).toLocaleTimeString([], {
                             hour: '2-digit',

@@ -31,8 +31,8 @@ const newLawyerSchema = new mongoose.Schema({
       enum: ['sanad', 'cop', 'aadhaar', 'pan', 'governmentId', 'other'],
       required: true 
     },
-    documentUrl: { type: String, required: true },
-    publicId: { type: String },
+    documentUrl: { ...encryptedString, required: true },
+    publicId: encryptedString,
     format: { type: String },
     pages: { type: Number },
     uploadedAt: { type: Date, default: Date.now }
@@ -47,7 +47,14 @@ const newLawyerSchema = new mongoose.Schema({
   rejectionReason: String,
   submittedAt: { type: Date, default: Date.now }
 }, {
-  toJSON: { getters: true },
+  toJSON: {
+    getters: true,
+    transform: (_doc, ret) => {
+      delete ret.password;
+      delete ret.__v;
+      return ret;
+    }
+  },
   toObject: { getters: true }
 });
 

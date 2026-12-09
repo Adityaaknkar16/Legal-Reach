@@ -37,15 +37,27 @@ export const initSocket = (token = localStorage.getItem('token')) => {
     auth: { token },
     transports: ['websocket', 'polling'],
     reconnection: true,
-    reconnectionAttempts: Infinity,
+    reconnectionAttempts: 5,
     reconnectionDelay: 1000,
-    reconnectionDelayMax: 10000,
-    timeout: 60000,
+    reconnectionDelayMax: 8000,
+    timeout: 45000,
     withCredentials: true
   });
 
   notifySocketChange();
   return socketInstance;
+};
+
+export const manualRetrySocket = () => {
+  if (socketInstance) {
+    if (socketInstance.io) {
+      socketInstance.io.reconnection(true);
+    }
+    socketInstance.connect();
+    notifySocketChange();
+    return socketInstance;
+  }
+  return initSocket();
 };
 
 export const getSocket = () => {

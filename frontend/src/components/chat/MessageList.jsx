@@ -42,9 +42,11 @@ const MessageList = ({
   onLoadMore,
   isPeerTyping,
   decryptText,
+  resolveMessage,
   isLawyer,
   onAppointmentAction,
-  onRetry
+  onRetry,
+  onDelete
 }) => {
   const panelRef = useRef(null);
   const bottomRef = useRef(null);
@@ -80,7 +82,7 @@ const MessageList = ({
   return (
     <div ref={panelRef} className="lr-messages-panel" onScroll={handleScroll}>
       {loadingMore && (
-        <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--lr-grey-400)', padding: '4px' }}>
+        <div role="status" style={{ textAlign: 'center', fontSize: '12px', color: 'var(--lr-grey-500)', padding: '6px' }}>
           Loading earlier messages...
         </div>
       )}
@@ -107,19 +109,31 @@ const MessageList = ({
           const showAvatar = !isMine && (showDate || prevSender !== senderId);
           const showFooter = !next || getDateLabel(next.createdAt) !== dateLabel || nextSender !== senderId;
 
+          const resolved = resolveMessage ? resolveMessage(msg) : null;
+          const bubbleMessage = resolved
+            ? {
+                ...msg,
+                decryptedAttachments: resolved.attachments || msg.attachments,
+                decryptedAudioUrl: resolved.audioUrl || msg.audioUrl,
+                audioKey: resolved.audioKey || null,
+                audioMimeType: resolved.audioMimeType || 'audio/webm'
+              }
+            : msg;
+
           return (
             <React.Fragment key={msg._id || msg.tempId || idx}>
               {showDate && <div className="lr-date-separator">{dateLabel}</div>}
               <MessageBubble
-                message={msg}
+                message={bubbleMessage}
                 isMine={isMine}
                 showAvatar={showAvatar}
                 showFooter={showFooter}
                 peer={peer}
-                displayText={decryptText(msg)}
+                displayText={resolved ? resolved.text : decryptText(msg)}
                 isLawyer={isLawyer}
                 onAppointmentAction={onAppointmentAction}
                 onRetry={onRetry}
+                onDelete={onDelete}
               />
             </React.Fragment>
           );

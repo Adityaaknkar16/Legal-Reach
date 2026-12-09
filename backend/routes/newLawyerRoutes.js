@@ -31,6 +31,44 @@ const getSafePublicId = (raw) => {
   return /^[a-zA-Z0-9/_-]+$/.test(cleaned) ? cleaned : "";
 };
 
+const maskGovtId = (val, visibleTail = 4) => {
+  if (!val) return "";
+  const str = String(val).trim();
+  if (str.length <= visibleTail) return "*".repeat(str.length);
+  return `${"*".repeat(str.length - visibleTail)}${str.slice(-visibleTail)}`;
+};
+
+const verifyAdminOrDocToken = async (req, res, next) => {
+  try {
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).send("Server configuration error");
+    }
+    const authHeader = req.headers.authorization;
+    const headerToken =
+      authHeader && authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
+    const docToken = typeof req.query.docToken === "string" ? req.query.docToken : null;
+    const token = headerToken || docToken;
+
+    if (!token || token === "null" || token === "undefined") {
+      return res.status(401).send("Authentication required to view verification documents");
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!headerToken && decoded.scope !== "doc-proxy") {
+      return res.status(403).send("Invalid document access scope");
+    }
+
+    const user = await User.findById(decoded.id).select("role");
+    if (!user || user.role !== "admin") {
+      return res.status(403).send("Access denied. Admin rights required.");
+    }
+    req.user = user;
+    return next();
+  } catch (err) {
+    return res.status(401).send("Invalid or expired document access token");
+  }
+};
+
 const router = express.Router();
 
 // Email configuration
@@ -328,18 +366,39 @@ router.get("/pending", verifyAdmin, async (req, res) => {
   }
 });
 
-// Get all applications
+// Get all applications (mask KYC Aadhaar/PAN numbers on already-processed records)
 router.get("/all", verifyAdmin, async (req, res) => {
   try {
     const allLawyers = await NewLawyer.find().select("-password -__v");
-    res.json(allLawyers);
+    const safeList = allLawyers.map((doc) => {
+      const obj = doc.toJSON();
+      if (obj.status !== "pending") {
+        obj.aadhaarNumber = maskGovtId(obj.aadhaarNumber, 4);
+        obj.panNumber = maskGovtId(obj.panNumber, 3);
+      }
+      return obj;
+    });
+    res.json(safeList);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
   }
 });
 
-// Stream document proxy to bypass iframe cross-origin and PDF plugin restrictions
-router.get("/document-proxy", async (req, res) => {
+// Issue short-lived admin-only document preview token (never exposes main session JWT in URLs)
+router.get("/doc-token", verifyAdmin, (req, res) => {
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({ message: "Server configuration error" });
+  }
+  const docToken = jwt.sign(
+    { id: req.user._id, role: "admin", scope: "doc-proxy" },
+    process.env.JWT_SECRET,
+    { expiresIn: "15m" },
+  );
+  return res.json({ docToken });
+});
+
+// Stream document proxy to bypass iframe cross-origin and PDF plugin restrictions (Admin only)
+router.get("/document-proxy", verifyAdminOrDocToken, async (req, res) => {
   try {
     const { url, publicId: rawPublicId, page } = req.query;
     let publicId = getSafePublicId(rawPublicId);

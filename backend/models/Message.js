@@ -1,4 +1,11 @@
 import mongoose from 'mongoose';
+import { encryptField, decryptField } from '../utils/cryptoUtils.js';
+
+const encryptedString = {
+  type: String,
+  set: encryptField,
+  get: decryptField
+};
 
 const messageSchema = new mongoose.Schema({
   conversationId: { type: String, index: true },
@@ -16,29 +23,29 @@ const messageSchema = new mongoose.Schema({
     roomId: { type: String },
     startedAt: { type: Date }
   },
-  message: { type: String, default: '' },
-  audioUrl: { type: String, default: null },
+  message: { type: String, default: '', set: encryptField, get: decryptField },
+  audioUrl: { type: String, default: null, set: encryptField, get: decryptField },
   duration: { type: Number, default: 0 },
   stats: [{
-    label: String,
-    value: String,
+    label: encryptedString,
+    value: encryptedString,
     icon: String
   }],
   attachments: [{
-    url: String,
-    name: String,
+    url: encryptedString,
+    name: encryptedString,
     mimeType: String
   }],
   appointmentData: {
     appointmentId: String,
-    date: String,
-    time: String,
-    title: String,
+    date: encryptedString,
+    time: encryptedString,
+    title: encryptedString,
     status: String
   },
-  fileUrl: { type: String },
+  fileUrl: encryptedString,
   fileType: { type: String },
-  fileName: { type: String },
+  fileName: encryptedString,
   status: {
     type: String,
     enum: ['sent', 'delivered', 'read'],
@@ -49,7 +56,11 @@ const messageSchema = new mongoose.Schema({
   authTag: { type: String },
   isEncrypted: { type: Boolean, default: true },
   isE2EE: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }
+}, {
+  toJSON: { getters: true },
+  toObject: { getters: true }
 });
 
 messageSchema.index({ conversationId: 1, createdAt: -1 });

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Play, Pause } from 'lucide-react';
+import { decryptFileFromE2EE } from '../../utils/cryptoUtils';
 
 const WAVE_BARS = [10, 18, 14, 22, 16, 24, 12, 19, 23, 15, 11, 20, 24, 17, 13, 21, 15, 9, 18, 22, 14, 16, 12, 19];
 
@@ -11,12 +12,14 @@ const formatSeconds = (sec = 0) => {
 };
 
 /**
- * Voice note pill player with interactive waveform progress fill.
+ * Voice note pill player with interactive waveform progress fill and E2EE audio decryption.
  * @param {Object} props
  * @param {string} props.audioUrl - URL or data URI of the audio clip.
+ * @param {string} [props.audioKey] - Base64url AES-256-GCM key for encrypted audio blobs.
+ * @param {string} [props.audioMimeType='audio/webm'] - MIME type for decrypted audio blob.
  * @param {number} [props.duration=0] - Clip duration in seconds.
  */
-const VoiceMessage = ({ audioUrl, duration = 0 }) => {
+const VoiceMessage = ({ audioUrl, audioKey = null, audioMimeType = 'audio/webm', duration = 0 }) => {
   const audioRef = useRef(null);
   const durationRef = useRef(duration);
   const [playing, setPlaying] = useState(false);
@@ -28,16 +31,17 @@ const VoiceMessage = ({ audioUrl, duration = 0 }) => {
   }, [totalDuration]);
 
   useEffect(() => {
-    const audio = new Audio(audioUrl);
-    audioRef.current = audio;
+    let cancelled = false;
+    let audio = null;
 
     const onLoaded = () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
         durationRef.current = audio.duration;
         setTotalDuration(audio.duration);
       }
     };
     const onTimeUpdate = () => {
+      if (!audio) return;
       const denom = audio.duration || durationRef.current || 1;
       setProgress(Math.min(1, audio.currentTime / denom));
     };
@@ -46,17 +50,39 @@ const VoiceMessage = ({ audioUrl, duration = 0 }) => {
       setProgress(0);
     };
 
-    audio.addEventListener('loadedmetadata', onLoaded);
-    audio.addEventListener('timeupdate', onTimeUpdate);
-    audio.addEventListener('ended', onEnded);
+    const setup = async () => {
+      let playableUrl = audioUrl;
+      if (audioKey && audioUrl) {
+        try {
+          playableUrl = await decryptFileFromE2EE(audioUrl, audioKey, audioMimeType || 'audio/webm');
+        } catch {
+          playableUrl = audioUrl;
+        }
+      }
+      if (cancelled || !playableUrl) return;
+
+      audio = new Audio(playableUrl);
+      audioRef.current = audio;
+      audio.addEventListener('loadedmetadata', onLoaded);
+      audio.addEventListener('timeupdate', onTimeUpdate);
+      audio.addEventListener('ended', onEnded);
+    };
+
+    setup();
 
     return () => {
-      audio.pause();
-      audio.removeEventListener('loadedmetadata', onLoaded);
-      audio.removeEventListener('timeupdate', onTimeUpdate);
-      audio.removeEventListener('ended', onEnded);
+      cancelled = true;
+      if (audio) {
+        audio.pause();
+        audio.removeEventListener('loadedmetadata', onLoaded);
+        audio.removeEventListener('timeupdate', onTimeUpdate);
+        audio.removeEventListener('ended', onEnded);
+      }
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+      }
     };
-  }, [audioUrl]);
+  }, [audioUrl, audioKey, audioMimeType]);
 
   const togglePlayback = () => {
     const audio = audioRef.current;

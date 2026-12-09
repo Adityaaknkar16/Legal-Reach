@@ -2,6 +2,8 @@ import React from 'react';
 import {
   ArrowLeft,
   Pin,
+  Archive,
+  ArchiveRestore,
   Image as ImageIcon,
   FileText,
   Phone,
@@ -41,6 +43,7 @@ const ChatHeader = ({
   peer,
   onBack,
   onTogglePin,
+  onToggleArchive,
   mediaActive = false,
   onOpenMedia,
   onOpenDocs,
@@ -48,14 +51,14 @@ const ChatHeader = ({
   onStartVideoCall
 }) => {
   const initial = (peer?.name || 'U').trim().charAt(0).toUpperCase();
-  const statusLabel = formatLastSeen(peer);
+  const statusLabel = peer?.isTyping ? 'typing...' : formatLastSeen(peer);
 
   return (
     <header className="lr-chat-header">
       <div className="lr-header-peer">
         <button
           type="button"
-          className="lr-header-icon-btn lr-mobile-back"
+          className="lr-header-icon-btn lr-mobile-back lr-tap-target"
           onClick={onBack}
           aria-label="Back to conversations"
           title="Back"
@@ -82,9 +85,18 @@ const ChatHeader = ({
                 display: 'inline-block'
               }}
             />
-            <span>{statusLabel}</span>
+            <span style={{ color: peer?.isTyping ? 'var(--lr-green)' : undefined, fontWeight: peer?.isTyping ? 600 : undefined }}>
+              {statusLabel}
+            </span>
             <span aria-hidden="true">·</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--lr-grey-500)' }}>
+            <span
+              title={
+                peer?.e2eeKeyFingerprint
+                  ? `End-to-End Encrypted (ECDH Key: ${peer.e2eeKeyFingerprint})`
+                  : 'End-to-End Encrypted (ECDH + AES-256-GCM)'
+              }
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--lr-grey-500)' }}
+            >
               <Lock size={11} color="#3fbf6a" /> E2EE
             </span>
           </div>
@@ -94,16 +106,27 @@ const ChatHeader = ({
       <div className="lr-header-actions">
         <button
           type="button"
-          className={`lr-header-icon-btn ${peer?.pinned ? 'is-pinned' : ''}`}
+          className={`lr-header-icon-btn lr-tap-target ${peer?.pinned ? 'is-pinned' : ''}`}
           onClick={onTogglePin}
           aria-label={peer?.pinned ? 'Unpin conversation' : 'Pin conversation'}
           title={peer?.pinned ? 'Unpin chat' : 'Pin chat'}
         >
           <Pin size={16} />
         </button>
+        {onToggleArchive && (
+          <button
+            type="button"
+            className={`lr-header-icon-btn lr-tap-target ${peer?.archived ? 'is-pinned' : ''}`}
+            onClick={onToggleArchive}
+            aria-label={peer?.archived ? 'Restore archived conversation' : 'Archive conversation'}
+            title={peer?.archived ? 'Restore chat' : 'Archive chat'}
+          >
+            {peer?.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+          </button>
+        )}
         <button
           type="button"
-          className={`lr-header-icon-btn ${mediaActive ? 'is-pinned' : ''}`}
+          className={`lr-header-icon-btn lr-tap-target ${mediaActive ? 'is-pinned' : ''}`}
           onClick={onOpenMedia}
           aria-label="Shared media"
           title={mediaActive ? 'Show all messages' : 'Filter shared media'}
@@ -112,7 +135,7 @@ const ChatHeader = ({
         </button>
         <button
           type="button"
-          className="lr-header-icon-btn"
+          className="lr-header-icon-btn lr-tap-target"
           onClick={onOpenDocs}
           aria-label="Case documents"
           title="Case Documents Vault"
@@ -121,7 +144,7 @@ const ChatHeader = ({
         </button>
         <button
           type="button"
-          className="lr-header-icon-btn"
+          className="lr-header-icon-btn lr-tap-target"
           onClick={onStartVoiceCall}
           aria-label="Start voice call"
           title="Voice call"
@@ -130,7 +153,7 @@ const ChatHeader = ({
         </button>
         <button
           type="button"
-          className="lr-header-icon-btn"
+          className="lr-header-icon-btn lr-tap-target"
           onClick={onStartVideoCall}
           aria-label="Start video call"
           title="Video call"

@@ -7,13 +7,22 @@ import {
   PhoneOff,
   Headphones,
   ShieldCheck,
+  Lock,
+  Wifi,
+  AlertCircle,
   X
 } from 'lucide-react';
 import { formatCallDuration } from '../../utils/webrtc';
 import './CallModal.css';
 
+const QUALITY_META = {
+  good: { label: 'HD Signal', color: '#3fbf6a' },
+  fair: { label: 'Fair Signal', color: '#f5a524' },
+  poor: { label: 'Weak Signal', color: '#f87171' }
+};
+
 /**
- * Full-screen WebRTC call modal with large remote video, PiP local video, media toggles, and timer.
+ * Full-screen WebRTC call modal with remote video, PiP local video, connection quality, permission recovery, and shortcuts.
  */
 const ActiveCallModal = ({
   callState,
@@ -22,6 +31,7 @@ const ActiveCallModal = ({
   onToggleMute,
   onToggleCamera,
   onToggleAudioOnly,
+  onRetryAudioOnly,
   onEndCall,
   onDismiss
 }) => {
@@ -40,12 +50,50 @@ const ActiveCallModal = ({
     }
   }, [remoteStream]);
 
+  if (callState.phase === 'ended' && callState.permissionRecovery) {
+    return (
+      <div className="lr-incoming-backdrop" role="dialog" aria-modal="true" aria-label="Camera or microphone permission blocked">
+        <div className="lr-incoming-card">
+          <div className="lr-perm-icon-circle">
+            <AlertCircle size={28} color="#f5a524" />
+          </div>
+          <h2 className="lr-incoming-name" style={{ fontSize: '18px', marginBottom: '8px' }}>
+            Camera or Microphone Blocked
+          </h2>
+          <p className="lr-incoming-sub" style={{ marginBottom: '12px' }}>
+            {callState.permissionRecovery.message}
+          </p>
+          <p style={{ margin: '0 0 18px', fontSize: '12.5px', color: '#cbd5cf', lineHeight: 1.5 }}>
+            To enable: click the lock or site-settings icon in your browser address bar, allow Microphone and Camera, then retry — or start audio-only below.
+          </p>
+          <div style={{ display: 'flex', gap: '10px', width: '100%', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="lr-perm-btn is-primary lr-tap-target"
+              onClick={onRetryAudioOnly}
+            >
+              <Headphones size={16} /> Try Audio Only
+            </button>
+            <button
+              type="button"
+              className="lr-perm-btn is-secondary lr-tap-target"
+              onClick={onDismiss}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (callState.phase === 'ended' && callState.statusNotice) {
     return (
       <div className="lr-call-notice-toast" role="status">
         <div style={{ flex: 1 }}>{callState.statusNotice}</div>
         <button
           type="button"
+          className="lr-tap-target"
           onClick={onDismiss}
           aria-label="Dismiss call notification"
           style={{
@@ -53,7 +101,9 @@ const ActiveCallModal = ({
             border: 'none',
             color: '#a3afa8',
             cursor: 'pointer',
-            display: 'flex',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             padding: '2px'
           }}
         >
@@ -65,6 +115,7 @@ const ActiveCallModal = ({
 
   const initial = (callState.peerName || 'U').trim().charAt(0).toUpperCase();
   const isConnected = callState.phase === 'connected';
+  const qualityInfo = QUALITY_META[callState.connectionQuality] || QUALITY_META.good;
   const showRemoteVideo = Boolean(
     remoteStream && callState.remoteHasVideo && !callState.isAudioOnly
   );
@@ -85,14 +136,44 @@ const ActiveCallModal = ({
               <span>·</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <ShieldCheck size={12} color="#3fbf6a" />
-                {callState.isAudioOnly ? 'Audio Call' : 'WebRTC P2P'}
+                {callState.e2eeMediaEncrypted
+                  ? 'E2EE Frames + DTLS'
+                  : callState.e2eeActive
+                    ? 'E2EE Signaling + DTLS'
+                    : callState.isAudioOnly
+                      ? 'Audio Call'
+                      : 'WebRTC P2P'}
               </span>
+              {isConnected && (
+                <>
+                  <span>·</span>
+                  <span
+                    className="lr-call-quality-badge"
+                    aria-label={`Connection quality: ${qualityInfo.label}`}
+                    style={{ color: qualityInfo.color }}
+                  >
+                    <Wifi size={12} aria-hidden="true" />
+                    <span>{qualityInfo.label}</span>
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        <div className="lr-call-timer-pill">
-          {isConnected ? formatCallDuration(callState.duration) : callState.connectionState}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {callState.safetyCode && (
+            <div
+              className="lr-call-safety-pill"
+              title="Verify this E2EE Security Code matches your peer to confirm no interception"
+            >
+              <Lock size={12} color="#3fbf6a" />
+              <span>Code: {callState.safetyCode}</span>
+            </div>
+          )}
+          <div className="lr-call-timer-pill">
+            {isConnected ? formatCallDuration(callState.duration) : callState.connectionState}
+          </div>
         </div>
       </div>
 
@@ -149,8 +230,8 @@ const ActiveCallModal = ({
           type="button"
           className={`lr-call-ctrl-btn ${callState.isMuted ? 'is-active-off' : ''}`}
           onClick={onToggleMute}
-          aria-label={callState.isMuted ? 'Unmute microphone' : 'Mute microphone'}
-          title={callState.isMuted ? 'Unmute mic' : 'Mute mic'}
+          aria-label={callState.isMuted ? 'Unmute microphone (Ctrl+Shift+M)' : 'Mute microphone (Ctrl+Shift+M)'}
+          title={callState.isMuted ? 'Unmute mic (Ctrl+Shift+M)' : 'Mute mic (Ctrl+Shift+M)'}
         >
           {callState.isMuted ? <MicOff size={20} /> : <Mic size={20} />}
         </button>
