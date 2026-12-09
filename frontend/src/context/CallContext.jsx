@@ -400,7 +400,7 @@ export const CallProvider = ({ children }) => {
         }
       });
     },
-    [cleanupCall]
+    [cleanupCall, transitionCallMachine]
   );
 
   const emitEncryptedIce = useCallback(async ({ activeSocket, to, candidateSignal, roomId }) => {

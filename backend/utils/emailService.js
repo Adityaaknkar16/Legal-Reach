@@ -5,9 +5,41 @@ const getClientBaseUrl = () =>
   (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
 
 const getSupportEmail = () =>
-  process.env.SUPPORT_EMAIL || process.env.EMAIL_USER || 'support@legalreach.local';
+  process.env.SUPPORT_EMAIL || process.env.EMAIL_USER || 'support@legalreach.in';
 
-const getTransporter = () => {
+export const maskEmail = (email) => {
+  const str = String(email || '').trim();
+  const atIdx = str.indexOf('@');
+  if (atIdx <= 1) return '***';
+  return `${str.slice(0, 2)}***${str.slice(atIdx)}`;
+};
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+export const hasEmailConfig = () =>
+  Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
+
+export const createMailTransporter = () => {
+  if (process.env.SMTP_HOST) {
+    const port = Number(process.env.SMTP_PORT || 587);
+    const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+    return nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure,
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+      }
+    });
+  }
+
   return nodemailer.createTransport({
     service: 'gmail',
     auth: {
@@ -21,8 +53,13 @@ const getTransporter = () => {
  * Base email sender wrapper with HTML & plain-text support
  */
 export const sendEmailAlert = async ({ to, subject, html, text }) => {
+  if (!hasEmailConfig()) {
+    console.warn('Email alert skipped: EMAIL_USER/EMAIL_PASS not configured.');
+    return { success: false, error: 'Email service is not configured' };
+  }
+
   try {
-    const transporter = getTransporter();
+    const transporter = createMailTransporter();
     const mailOptions = {
       from: `"LegalReach Notifications" <${process.env.EMAIL_USER}>`,
       to,
@@ -32,10 +69,10 @@ export const sendEmailAlert = async ({ to, subject, html, text }) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`Email alert sent to ${to}: ${subject} [ID: ${info.messageId}]`);
+    console.log(`Email alert sent (${maskEmail(to)}) [ID: ${info.messageId}]`);
     return { success: true, messageId: info.messageId };
   } catch (error) {
-    console.error(`Failed to send email alert to ${to}:`, error.message);
+    console.error(`Failed to send email alert (${maskEmail(to)}):`, error.message);
     // Return false without throwing so background email errors don't fail user requests
     return { success: false, error: error.message };
   }
@@ -85,16 +122,23 @@ const wrapEmailTemplate = ({ title, content, buttonText, buttonUrl }) => {
  * 1. Notify lawyer when a client books an appointment
  */
 export const notifyLawyerNewAppointment = async ({ lawyerEmail, lawyerName, clientName, clientPhone, date, time, notes }) => {
+  const safeLawyer = escapeHtml(lawyerName || 'Advocate');
+  const safeClient = escapeHtml(clientName || 'Client');
+  const safePhone = escapeHtml(clientPhone || 'Not provided');
+  const safeDate = escapeHtml(date);
+  const safeTime = escapeHtml(time);
+  const safeNotes = notes ? escapeHtml(notes) : '';
+
   const content = `
-    <p>Dear <strong>Adv. ${lawyerName}</strong>,</p>
-    <p>You have received a new consultation appointment booking from <strong>${clientName}</strong>.</p>
+    <p>Dear <strong>Adv. ${safeLawyer}</strong>,</p>
+    <p>You have received a new consultation appointment booking from <strong>${safeClient}</strong>.</p>
     
     <div style="background: #f1f5f9; border-left: 4px solid #2563eb; padding: 16px; border-radius: 6px; margin: 20px 0;">
-      <p style="margin: 0 0 8px 0;"><strong>Client Name:</strong> ${clientName}</p>
-      <p style="margin: 0 0 8px 0;"><strong>Contact Phone:</strong> ${clientPhone || 'Not provided'}</p>
-      <p style="margin: 0 0 8px 0;"><strong>Scheduled Date:</strong> ${date}</p>
-      <p style="margin: 0 0 8px 0;"><strong>Time Slot:</strong> ${time}</p>
-      ${notes ? `<p style="margin: 0;"><strong>Matter Notes:</strong> ${notes}</p>` : ''}
+      <p style="margin: 0 0 8px 0;"><strong>Client Name:</strong> ${safeClient}</p>
+      <p style="margin: 0 0 8px 0;"><strong>Contact Phone:</strong> ${safePhone}</p>
+      <p style="margin: 0 0 8px 0;"><strong>Scheduled Date:</strong> ${safeDate}</p>
+      <p style="margin: 0 0 8px 0;"><strong>Time Slot:</strong> ${safeTime}</p>
+      ${safeNotes ? `<p style="margin: 0;"><strong>Matter Notes:</strong> ${safeNotes}</p>` : ''}
     </div>
 
     <p>Please log in to your dashboard to confirm or reschedule this consultation.</p>
@@ -118,16 +162,21 @@ export const notifyLawyerNewAppointment = async ({ lawyerEmail, lawyerName, clie
 export const notifyClientAppointmentStatus = async ({ clientEmail, clientName, lawyerName, date, time, status }) => {
   const isConfirmed = status === 'confirmed';
   const statusColor = isConfirmed ? '#16a34a' : '#dc2626';
+  const safeClient = escapeHtml(clientName || 'Client');
+  const safeLawyer = escapeHtml(lawyerName || 'Legal Counsel');
+  const safeDate = escapeHtml(date);
+  const safeTime = escapeHtml(time);
+  const safeStatus = escapeHtml(status);
 
   const content = `
-    <p>Dear <strong>${clientName}</strong>,</p>
-    <p>Your legal consultation with <strong>Adv. ${lawyerName}</strong> has been updated.</p>
+    <p>Dear <strong>${safeClient}</strong>,</p>
+    <p>Your legal consultation with <strong>Adv. ${safeLawyer}</strong> has been updated.</p>
 
     <div style="background: #f8fafc; border-left: 4px solid ${statusColor}; padding: 16px; border-radius: 6px; margin: 20px 0;">
-      <p style="margin: 0 0 8px 0;"><strong>Lawyer:</strong> Adv. ${lawyerName}</p>
-      <p style="margin: 0 0 8px 0;"><strong>Date:</strong> ${date}</p>
-      <p style="margin: 0 0 8px 0;"><strong>Time Slot:</strong> ${time}</p>
-      <p style="margin: 0;"><strong>Status:</strong> <span style="color: ${statusColor}; font-weight: bold; text-transform: uppercase;">${status}</span></p>
+      <p style="margin: 0 0 8px 0;"><strong>Lawyer:</strong> Adv. ${safeLawyer}</p>
+      <p style="margin: 0 0 8px 0;"><strong>Date:</strong> ${safeDate}</p>
+      <p style="margin: 0 0 8px 0;"><strong>Time Slot:</strong> ${safeTime}</p>
+      <p style="margin: 0;"><strong>Status:</strong> <span style="color: ${statusColor}; font-weight: bold; text-transform: uppercase;">${safeStatus}</span></p>
     </div>
 
     ${isConfirmed 
@@ -138,7 +187,7 @@ export const notifyClientAppointmentStatus = async ({ clientEmail, clientName, l
 
   return sendEmailAlert({
     to: clientEmail,
-    subject: `Consultation ${status.toUpperCase()} - Adv. ${lawyerName}`,
+    subject: `Consultation ${String(status).toUpperCase()} - Adv. ${lawyerName}`,
     html: wrapEmailTemplate({
       title: isConfirmed ? 'Consultation Confirmed' : 'Consultation Update',
       content,
@@ -152,9 +201,13 @@ export const notifyClientAppointmentStatus = async ({ clientEmail, clientName, l
  * 3. Notify lawyer when a client sends a connection request
  */
 export const notifyLawyerConnectionRequest = async ({ lawyerEmail, lawyerName, clientName, clientEmail }) => {
+  const safeLawyer = escapeHtml(lawyerName || 'Advocate');
+  const safeClient = escapeHtml(clientName || 'A citizen');
+  const safeClientEmail = escapeHtml(clientEmail || '');
+
   const content = `
-    <p>Dear <strong>Adv. ${lawyerName}</strong>,</p>
-    <p>A citizen, <strong>${clientName}</strong> (${clientEmail}), has sent you a connection request seeking legal counsel.</p>
+    <p>Dear <strong>Adv. ${safeLawyer}</strong>,</p>
+    <p>A citizen, <strong>${safeClient}</strong> (${safeClientEmail}), has sent you a connection request seeking legal counsel.</p>
     <p>Once you accept, you will be able to exchange encrypted messages, review case documents, and conduct audio/video consultations.</p>
   `;
 
@@ -174,9 +227,12 @@ export const notifyLawyerConnectionRequest = async ({ lawyerEmail, lawyerName, c
  * 4. Notify client when lawyer accepts their connection request
  */
 export const notifyClientConnectionAccepted = async ({ clientEmail, clientName, lawyerName, lawyerId }) => {
+  const safeClient = escapeHtml(clientName || 'Client');
+  const safeLawyer = escapeHtml(lawyerName || 'Legal Counsel');
+
   const content = `
-    <p>Dear <strong>${clientName}</strong>,</p>
-    <p>Good news! <strong>Adv. ${lawyerName}</strong> has accepted your connection request.</p>
+    <p>Dear <strong>${safeClient}</strong>,</p>
+    <p>Good news! <strong>Adv. ${safeLawyer}</strong> has accepted your connection request.</p>
     <p>Your secure consultation channel is now active. You can start chatting and upload case files.</p>
   `;
 
@@ -187,7 +243,7 @@ export const notifyClientConnectionAccepted = async ({ clientEmail, clientName, 
       title: 'Connection Accepted',
       content,
       buttonText: 'Open Secure Chat',
-      buttonUrl: `${getClientBaseUrl()}/chat?receiverId=${lawyerId}&receiverName=${encodeURIComponent(lawyerName)}`
+      buttonUrl: `${getClientBaseUrl()}/chat?receiverId=${encodeURIComponent(String(lawyerId))}&receiverName=${encodeURIComponent(lawyerName || '')}`
     })
   });
 };

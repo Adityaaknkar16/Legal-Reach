@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { Paperclip, Mic, Square, Send, X, FileText, AlertCircle, UploadCloud } from 'lucide-react';
 import { requestNotificationPermission } from '../../utils/browserNotifications';
 
@@ -57,6 +57,15 @@ const ProgressRing = ({ percent = 0 }) => {
   );
 };
 
+const readStoredDraft = (key) => {
+  if (!key) return '';
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+};
+
 /**
  * Pill message composer with draft autosave, drag-and-drop, progress rings, and voice notes.
  */
@@ -68,16 +77,12 @@ const Composer = ({
   uploadProgress = null,
   draftKey = ''
 }) => {
-  const [text, setText] = useState(() => {
-    if (!draftKey) return '';
-    try {
-      return localStorage.getItem(draftKey) || '';
-    } catch {
-      return '';
-    }
-  });
-  const [files, setFiles] = useState([]);
-  const [fileError, setFileError] = useState('');
+  const activeKey = draftKey || '__default__';
+  const [draftsByKey, setDraftsByKey] = useState(() => ({
+    [activeKey]: readStoredDraft(draftKey)
+  }));
+  const [filesByKey, setFilesByKey] = useState({});
+  const [errorByKey, setErrorByKey] = useState({});
   const [isDragging, setIsDragging] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
@@ -88,19 +93,27 @@ const Composer = ({
   const chunksRef = useRef([]);
 
   const isUploading = Boolean(uploadProgress);
+  const text = Object.prototype.hasOwnProperty.call(draftsByKey, activeKey)
+    ? draftsByKey[activeKey]
+    : readStoredDraft(draftKey);
+  const files = filesByKey[activeKey] || [];
+  const fileError = errorByKey[activeKey] || '';
 
-  useEffect(() => {
-    if (!draftKey) {
-      setText('');
-      return;
-    }
-    try {
-      setText(localStorage.getItem(draftKey) || '');
-    } catch {
-      setText('');
-    }
-    setFileError('');
-  }, [draftKey]);
+  const setText = (nextText) => {
+    setDraftsByKey((prev) => ({ ...prev, [activeKey]: nextText }));
+  };
+
+  const setFileError = (nextError) => {
+    setErrorByKey((prev) => ({ ...prev, [activeKey]: nextError }));
+  };
+
+  const setFiles = (updater) => {
+    setFilesByKey((prev) => {
+      const current = prev[activeKey] || [];
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      return { ...prev, [activeKey]: next };
+    });
+  };
 
   const persistDraft = (val) => {
     if (!draftKey) return;

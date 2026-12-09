@@ -14,6 +14,8 @@ frontend/.env.*
 *.pfx
 !**/.env.example
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # Dependencies
 node_modules/

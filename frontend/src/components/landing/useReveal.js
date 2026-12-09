@@ -2,23 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 
 export function useReveal() {
   const ref = useRef(null);
-  const [status, setStatus] = useState('idle');
+  const [visible, setVisible] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    return Boolean(prefersReduced || typeof IntersectionObserver === 'undefined');
+  });
 
   useEffect(() => {
+    if (visible) return undefined;
     const el = ref.current;
-    if (!el || typeof window === 'undefined') return undefined;
+    if (!el) return undefined;
 
-    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
-      setStatus('visible');
-      return undefined;
-    }
-
-    setStatus('waiting');
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setStatus('visible');
+          setVisible(true);
           observer.disconnect();
         }
       },
@@ -26,10 +24,9 @@ export function useReveal() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [visible]);
 
-  const revealClass =
-    status === 'waiting' ? 'lp-reveal is-waiting' : status === 'visible' ? 'lp-reveal is-visible' : 'lp-reveal';
+  const revealClass = visible ? 'lp-reveal is-visible' : 'lp-reveal is-waiting';
 
   return { ref, revealClass };
 }
