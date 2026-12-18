@@ -15,6 +15,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { VaultSkeleton } from './Skeleton';
+import CustomSelect from './common/CustomSelect';
 import { API_URL } from '../config/env';
 import './CaseDocumentsVault.css';
 
@@ -217,15 +218,14 @@ const CaseDocumentsVault = ({ currentUserId }) => {
         </div>
 
         <div className="vault-category-filter">
-          <Filter size={16} className="filter-icon" />
-          <select 
-            value={filterCategory} 
+          <CustomSelect
+            name="filterCategory"
+            value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
-          >
-            {categories.map(cat => (
-              <option key={cat.value} value={cat.value}>{cat.label}</option>
-            ))}
-          </select>
+            icon={<Filter size={15} />}
+            options={categories}
+            ariaLabel="Filter documents by category"
+          />
         </div>
       </div>
 
@@ -354,33 +354,38 @@ const CaseDocumentsVault = ({ currentUserId }) => {
               </div>
 
               <div className="form-group">
-                <label>Document Category</label>
-                <select
+                <label htmlFor="lr-vault-category">Document Category</label>
+                <CustomSelect
+                  id="lr-vault-category"
+                  name="category"
                   value={uploadForm.category}
                   onChange={(e) => setUploadForm({ ...uploadForm, category: e.target.value })}
-                >
-                  <option value="petition">Petition / Affidavit / Court Filing</option>
-                  <option value="contract">Agreement / Contract</option>
-                  <option value="notice">Legal Notice / Reply</option>
-                  <option value="evidence">Evidence / Photo / Statement</option>
-                  <option value="id_proof">Identity / KYC Proof</option>
-                  <option value="other">General Case Document</option>
-                </select>
+                  options={[
+                    { value: 'petition', label: 'Petition / Affidavit / Court Filing' },
+                    { value: 'contract', label: 'Agreement / Contract' },
+                    { value: 'notice', label: 'Legal Notice / Reply' },
+                    { value: 'evidence', label: 'Evidence / Photo / Statement' },
+                    { value: 'id_proof', label: 'Identity / KYC Proof' },
+                    { value: 'other', label: 'General Case Document' }
+                  ]}
+                />
               </div>
 
               <div className="form-group">
-                <label>Share with Connected Client / Lawyer (Optional)</label>
-                <select
+                <label htmlFor="lr-vault-share">Share with Connected Client / Lawyer (Optional)</label>
+                <CustomSelect
+                  id="lr-vault-share"
+                  name="sharedWith"
                   value={uploadForm.sharedWith}
                   onChange={(e) => setUploadForm({ ...uploadForm, sharedWith: e.target.value })}
-                >
-                  <option value="">Keep Private in My Personal Vault</option>
-                  {connections.map(c => (
-                    <option key={c._id} value={c._id}>
-                      {c.name} ({c.role === 'lawyer' ? 'Advocate' : 'Client'})
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Keep Private in My Personal Vault' },
+                    ...connections.map((c) => ({
+                      value: c._id,
+                      label: `${c.name} (${c.role === 'lawyer' ? 'Advocate' : 'Client'})`
+                    }))
+                  ]}
+                />
               </div>
 
               <div className="form-group">

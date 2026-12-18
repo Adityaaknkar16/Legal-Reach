@@ -11,7 +11,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createMailTransporter, hasEmailConfig, maskEmail } from "../utils/emailService.js";
-import { applyOriginCors } from "../utils/corsConfig.js";
+import { applyProxyFramePolicy } from "../utils/corsConfig.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -137,7 +137,7 @@ router.post(
       { name: "governmentId", maxCount: 1 },
     ])(req, res, (err) => {
       if (err) {
-        console.error("Multer upload error:", err);
+        console.error("Multer upload error:", err.message);
         return res
           .status(400)
           .json({ message: err.message || "File upload error" });
@@ -331,7 +331,7 @@ router.post(
           "Application submitted successfully. You will be notified once approved.",
       });
     } catch (error) {
-      console.error("Registration error:", error);
+      console.error("Registration error:", error.message);
 
       // Clean up files on error
       if (req.files) {
@@ -351,7 +351,7 @@ router.post(
         });
       }
 
-      res.status(500).json({ message: error.message || "Server Error" });
+      res.status(500).json({ message: "Unable to submit lawyer application right now." });
     }
   },
 );
@@ -422,8 +422,7 @@ router.get("/document-proxy", verifyAdminOrDocToken, async (req, res) => {
               : "image/jpeg";
         res.setHeader("Content-Type", contentType);
         res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
-        applyOriginCors(req, res);
-        res.removeHeader("X-Frame-Options");
+        applyProxyFramePolicy(req, res);
         return res.sendFile(filePath);
       }
       return res.status(404).send("Document not found");
@@ -513,8 +512,7 @@ router.get("/document-proxy", verifyAdminOrDocToken, async (req, res) => {
       response.headers.get("content-type") || "application/pdf";
     res.setHeader("Content-Type", contentType);
     res.setHeader("Content-Disposition", 'inline; filename="document.pdf"');
-    res.removeHeader("X-Frame-Options");
-    applyOriginCors(req, res);
+    applyProxyFramePolicy(req, res);
 
     const arrayBuffer = await response.arrayBuffer();
     res.send(Buffer.from(arrayBuffer));
@@ -634,7 +632,7 @@ router.delete("/:id", verifyAdmin, async (req, res) => {
             await cloudinary.uploader.destroy(doc.publicId);
             console.log("Deleted from Cloudinary:", doc.publicId);
           } catch (error) {
-            console.error("Error deleting from Cloudinary:", error);
+            console.error("Error deleting from Cloudinary:", error.message);
           }
         }
       }

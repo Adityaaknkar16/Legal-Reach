@@ -48,6 +48,30 @@ const getStoredUser = () => {
   }
 };
 
+const emitServiceMessageWithAck = (
+  socket,
+  payload,
+  { onSuccess, onFailure, timeoutMs = 15000 }
+) => {
+  let settled = false;
+  const ackTimer = window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    onFailure('Message delivery timed out. Please check your connection and retry.');
+  }, timeoutMs);
+
+  socket.emit('message:send', payload, (ack) => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(ackTimer);
+    if (ack?.ok && ack.message) {
+      onSuccess(ack.message);
+    } else {
+      onFailure(ack?.error || 'Message delivery failed.');
+    }
+  });
+};
+
 const ServicePage = () => {
   const [lawyers, setLawyers] = useState([]);
   const [activeChats, setActiveChats] = useState([]);
@@ -98,6 +122,16 @@ const ServicePage = () => {
         setPendingRequests(Array.isArray(pendingRes.data) ? pendingRes.data : []);
       } catch (error) {
         console.error('Error fetching data:', error);
+        if (error.response?.status === 401 || error.response?.status === 403) {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          navigate('/login');
+          return;
+        }
+        setStatusMessage({
+          type: 'error',
+          text: error.response?.data?.message || 'Unable to load consultation workspace. Please refresh to retry.'
+        });
       } finally {
         setLoading(false);
       }
@@ -130,10 +164,15 @@ const ServicePage = () => {
         .finally(() => setLoadingChat(false));
 
       const handleReceiveMessage = (data) => {
-        const sId = String(data.senderId || data.sender || '');
-        const rId = String(data.receiver || '');
+        const sId = String(data.senderId || data.sender?._id || data.sender || '');
+        const rId = String(data.receiver?._id || data.receiver || '');
         if (sId === activeChatId || (sId === currentUserId && rId === activeChatId)) {
-          setChatMessages((prev) => [...prev, data]);
+          setChatMessages((prev) => {
+            if (data._id && prev.some((m) => String(m._id) === String(data._id))) {
+              return prev;
+            }
+            return [...prev, data];
+          });
         }
       };
 
@@ -260,12 +299,23 @@ const ServicePage = () => {
 
     const plainText = chatMessage.trim();
     const token = localStorage.getItem('token');
+    const socket = initSocket(token);
+    if (!socket?.connected) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Chat connection is reconnecting. Please wait a moment and try again.'
+      });
+      return;
+    }
+
     const { cipher } = await encryptChatPayload(user._id, selectedChat._id, plainText, selectedChat, token);
     const cached = { text: plainText, files: null, audio: null, decrypted: true };
     decryptedMapRef.current[cipher] = cached;
     setDecryptedMap((prev) => ({ ...prev, [cipher]: cached }));
 
+    const tempId = `sp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const messageData = {
+      tempId,
       sender: user._id,
       receiver: selectedChat._id,
       message: cipher,
@@ -273,27 +323,29 @@ const ServicePage = () => {
       createdAt: new Date()
     };
 
-    const socket = initSocket();
-    if (!socket) {
-      setStatusMessage({ type: 'error', text: 'Unable to send message right now. Please refresh or sign in again.' });
-      return;
-    }
-    socket.emit(
-      'message:send',
+    setChatMessages((prev) => [...prev, messageData]);
+    setChatMessage('');
+
+    emitServiceMessageWithAck(
+      socket,
       {
+        tempId,
         to: selectedChat._id,
         text: cipher,
         type: 'text',
         isE2EE: true
       },
-      (ack) => {
-        if (ack && !ack.ok) {
-          setStatusMessage({ type: 'error', text: ack.error || 'Message delivery failed.' });
+      {
+        onSuccess: (confirmed) => {
+          setChatMessages((prev) => prev.map((m) => (m.tempId === tempId ? confirmed : m)));
+        },
+        onFailure: (errorText) => {
+          setChatMessages((prev) => prev.filter((m) => m.tempId !== tempId));
+          setChatMessage((cur) => cur || plainText);
+          setStatusMessage({ type: 'error', text: errorText });
         }
       }
     );
-    setChatMessages((prev) => [...prev, messageData]);
-    setChatMessage('');
   };
 
   const uploadAndSend = async (file) => {
@@ -343,7 +395,9 @@ const ServicePage = () => {
       const publicName = enc ? 'Encrypted attachment' : fileName;
       const publicMime = enc ? 'application/octet-stream' : fileType;
 
+      const tempId = `sp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const messageData = {
+        tempId,
         sender: user._id,
         receiver: selectedChat._id,
         message: cipher,
@@ -355,14 +409,35 @@ const ServicePage = () => {
       };
 
       const socket = initSocket(token);
-      socket?.emit('message:send', {
-        to: selectedChat._id,
-        text: cipher,
-        type: 'attachments',
-        attachments: [{ url: fileUrl, name: publicName, mimeType: publicMime }],
-        isE2EE: true
-      });
+      if (!socket?.connected) {
+        setStatusMessage({
+          type: 'error',
+          text: 'File uploaded, but chat socket is disconnected. Please retry sending.'
+        });
+        return;
+      }
+
       setChatMessages((prev) => [...prev, messageData]);
+      emitServiceMessageWithAck(
+        socket,
+        {
+          tempId,
+          to: selectedChat._id,
+          text: cipher,
+          type: 'attachments',
+          attachments: [{ url: fileUrl, name: publicName, mimeType: publicMime }],
+          isE2EE: true
+        },
+        {
+          onSuccess: (confirmed) => {
+            setChatMessages((prev) => prev.map((m) => (m.tempId === tempId ? confirmed : m)));
+          },
+          onFailure: (errorText) => {
+            setChatMessages((prev) => prev.filter((m) => m.tempId !== tempId));
+            setStatusMessage({ type: 'error', text: errorText || 'Attachment delivery failed.' });
+          }
+        }
+      );
     } catch (err) {
       console.error('Upload error:', err);
       setStatusMessage({

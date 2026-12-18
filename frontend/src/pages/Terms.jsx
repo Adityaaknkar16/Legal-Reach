@@ -1,73 +1,74 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import './LegalPages.css';
+import EditorialLayout from '../components/landing/EditorialLayout';
 
 const Terms = () => (
-  <main className="lr-doc">
-    <div className="lr-doc-container">
-      <span className="lr-doc-kicker">Legal</span>
-      <h1>Terms of service</h1>
-      <p className="lr-doc-meta">Last updated 9 December 2026</p>
-
-      <p className="lr-doc-lede">
-        These terms govern your use of LegalReach. By creating an account you accept them. Please
-        read them alongside our <Link to="/privacy">privacy policy</Link>.
-      </p>
-
-      <h2>What LegalReach is</h2>
-      <p>
-        LegalReach is a directory and communication platform. It connects clients with independent
-        advocates. It is not a law firm and does not provide legal advice itself. Every
-        lawyer-client relationship is formed directly between you and the advocate.
-      </p>
-
-      <h2>Accounts</h2>
-      <ul>
-        <li>You must provide accurate information and keep your credentials secure.</li>
-        <li>One account per person; accounts may not be shared or transferred.</li>
-        <li>Advocates must hold a valid Bar Council enrolment and keep it current.</li>
-      </ul>
-
-      <h2>Verification of advocates</h2>
-      <p>
-        Advocate applications are reviewed before listing. Verification confirms the credentials
-        submitted; it is not an endorsement of any particular matter or outcome.
-      </p>
-
-      <h2>Acceptable use</h2>
-      <ul>
-        <li>Do not upload unlawful content, malware or material you have no right to share.</li>
-        <li>Do not impersonate another person or misrepresent your credentials.</li>
-        <li>Do not attempt to intercept, decrypt or disrupt another user&apos;s consultation.</li>
-      </ul>
-
-      <h2>Consultations and payments</h2>
-      <p>
-        Fees for a consultation are agreed between client and advocate. Cancellation and
-        rescheduling follow the advocate&apos;s stated policy.
-      </p>
-
-      <h2>Suspension and termination</h2>
-      <p>
-        We may suspend or remove an account that breaches these terms or undermines the security
-        of other users. You may close your account at any time.
-      </p>
-
-      <h2>Contact</h2>
-      <p>
-        Questions about these terms: <a href="mailto:support@legalreach.in">support@legalreach.in</a>.
-      </p>
-
-      <div className="lr-doc-actions">
-        <Link to="/contact" className="lr-doc-btn is-solid">
-          Contact us
-        </Link>
-        <Link to="/" className="lr-doc-btn">
-          Back to home
-        </Link>
+  <EditorialLayout title="Terms of Service">
+    <section className="ep-hero" aria-labelledby="ep-terms-title">
+      <div className="lp-container-narrow ep-hero-inner">
+        <div className="ep-breadcrumb">
+          <Link to="/">Home</Link>
+          <span aria-hidden="true">/</span>
+          <span>Terms of Service</span>
+        </div>
+        <h1 id="ep-terms-title" className="ep-hero-title">
+          Terms of Service
+        </h1>
+        <p className="ep-hero-sub">
+          Last updated December 2026 · Governing terms for citizens, advocates, and visitors using
+          LegalReach.
+        </p>
       </div>
-    </div>
-  </main>
+    </section>
+
+    <section className="ep-band">
+      <div className="lp-container-narrow ep-doc-wrap">
+        <h2>What LegalReach is</h2>
+        <p>
+          LegalReach is a directory and consultation platform. LegalReach connects you with lawyers;
+          it does not provide legal advice itself. Any legal counsel relationship exists strictly
+          between you and the independent advocate you consult.
+        </p>
+
+        <h2>Accounts</h2>
+        <ul>
+          <li>Provide accurate registration information and keep your login credentials private.</li>
+          <li>Accounts are personal and must not be shared across multiple individuals.</li>
+          <li>Advocates must hold an active Bar Council enrollment and keep credentials current.</li>
+        </ul>
+
+        <h2>Verification of advocates</h2>
+        <p>
+          Advocate onboarding applications are reviewed by administrators before appearing in the
+          directory. Approval confirms review of provided documents; it is not an endorsement of any
+          legal strategy or outcome.
+        </p>
+
+        <h2>Acceptable use</h2>
+        <ul>
+          <li>Do not upload unlawful content, malware, or material you lack permission to share.</li>
+          <li>Do not impersonate another citizen, advocate, or platform officer.</li>
+          <li>Do not attempt to bypass room authorization or intercept peer communications.</li>
+        </ul>
+
+        <h2>Consultations and fees</h2>
+        <p>
+          Consultation arrangements and fee terms are discussed directly between client and
+          advocate. Read our <Link to="/privacy">Privacy Policy</Link> or contact{' '}
+          <a href="mailto:support@legalreach.in">support@legalreach.in</a> with policy questions.
+        </p>
+
+        <div className="ep-hero-actions" style={{ marginTop: '32px' }}>
+          <Link to="/contact" className="lp-btn-burgundy">
+            Contact support
+          </Link>
+          <Link to="/" className="lp-btn-outline-dark">
+            Back to home
+          </Link>
+        </div>
+      </div>
+    </section>
+  </EditorialLayout>
 );
 
 export default Terms;

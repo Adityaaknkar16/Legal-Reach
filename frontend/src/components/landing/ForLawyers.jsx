@@ -22,8 +22,8 @@ const ForLawyers = () => {
   const { ref, revealClass } = useReveal();
 
   return (
-    <section id="for-lawyers" className="lp-section lp-dark-band" aria-labelledby="lp-lawyers-title">
-      <div ref={ref} className={`lp-container ${revealClass}`}>
+    <section id="for-lawyers" className="lp-section lp-charcoal-band" aria-labelledby="lp-lawyers-title">
+      <div ref={ref} className={`lp-container-narrow ${revealClass}`}>
         <div className="lp-section-head">
           <span className="lp-kicker">For advocates</span>
           <h2 id="lp-lawyers-title" className="lp-section-title">
@@ -44,10 +44,13 @@ const ForLawyers = () => {
           ))}
         </div>
 
-        <div className="lp-cta-row">
-          <Link to="/lawyer-register" className="lp-btn-green">
+        <div className="ep-hero-actions">
+          <Link to="/lawyer-register" className="lp-btn-burgundy">
             <span>Join as a lawyer</span>
-            <ArrowRight size={16} aria-hidden="true" />
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+          <Link to="/for-lawyers" className="ep-btn-outline-light">
+            Read advocate guide
           </Link>
         </div>
       </div>

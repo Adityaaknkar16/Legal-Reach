@@ -6,6 +6,7 @@ import {
   Inbox,
   Calendar,
   MessageSquare,
+  Bot,
   FileText,
   Settings
 } from 'lucide-react';
@@ -37,7 +38,8 @@ const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) 
       Icon: Calendar,
       path: dashboardPath
     },
-    { key: 'messages', label: 'Messages', Icon: MessageSquare, path: '/chat' }
+    { key: 'messages', label: 'Messages', Icon: MessageSquare, path: '/chat' },
+    { key: 'assistant', label: 'Legal Assistant', Icon: Bot, path: '/assistant' }
   ];
 
   const initials = (user?.name || 'U').trim().charAt(0).toUpperCase();

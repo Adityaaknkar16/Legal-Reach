@@ -13,7 +13,7 @@ const VerifiedLawyersSection = () => {
   useEffect(() => {
     let active = true;
     axios
-      .get(`${API_URL}/api/auth/lawyers`, { timeout: 6000 })
+      .get(`${API_URL}/api/auth/lawyers`, { timeout: 45000 })
       .then((res) => {
         if (!active) return;
         setLawyers((Array.isArray(res.data) ? res.data : []).slice(0, 3));

@@ -17,6 +17,7 @@ import newLawyerRoutes from "./routes/newLawyerRoutes.js";
 import appointmentRoutes from "./routes/appointmentRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
+import assistantRoutes from "./routes/assistantRoutes.js";
 import User from "./models/user.js";
 import { getAllowedOrigins, isOriginAllowed } from "./utils/corsConfig.js";
 import { socketAuthMiddleware } from "./middleware/socketAuthMiddleware.js";
@@ -77,13 +78,19 @@ app.use("/api/new-lawyer", newLawyerRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/contact", contactRoutes);
+app.use("/api/assistant", assistantRoutes);
 
 app.use((err, req, res, next) => {
-  console.error("Global route error:", err);
+  console.error("Global route error:", err?.message || "Unexpected error");
   if (err.name === "MulterError") {
     return res.status(400).json({ message: `File upload error: ${err.message}` });
   }
-  res.status(err.status || 400).json({ message: err.message || "An unexpected error occurred" });
+  const statusCode = err?.status || 400;
+  const safeMessage =
+    process.env.NODE_ENV === "production" && statusCode >= 500
+      ? "An unexpected error occurred"
+      : err?.message || "An unexpected error occurred";
+  res.status(statusCode).json({ message: safeMessage });
 });
 
 io.use(socketAuthMiddleware);

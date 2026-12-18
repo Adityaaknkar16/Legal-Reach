@@ -1,7 +1,7 @@
 .call-history-container {
   width: 100%;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #0b0f0e;
+  font-family: var(--font-sans);
+  color: #122420;
 }
 
 .call-stats-grid {
@@ -12,8 +12,8 @@
 }
 
 .call-stat-card {
-  background: #f4f8f5;
-  border: 1px solid rgba(11, 15, 14, 0.08);
+  background: #f6f4ef;
+  border: 1px solid rgba(18, 36, 32, 0.09);
   border-radius: 18px;
   padding: 16px 18px;
   display: flex;
@@ -78,9 +78,9 @@
 }
 
 .filter-btn {
-  background: #f4f8f5;
-  border: 1px solid rgba(11, 15, 14, 0.08);
-  color: #0b0f0e;
+  background: #f6f4ef;
+  border: 1px solid rgba(18, 36, 32, 0.09);
+  color: #122420;
   padding: 8px 16px;
   border-radius: 9999px;
   font-family: inherit;
@@ -91,9 +91,9 @@
 }
 
 .filter-btn.active {
-  background: #0b0f0e;
-  color: #cff83e;
-  border-color: #0b0f0e;
+  background: #8c1d1e;
+  color: #ffffff;
+  border-color: #8c1d1e;
 }
 
 .call-empty-state {
@@ -244,11 +244,11 @@
 }
 
 .btn-call-again {
-  background: #0b0f0e;
+  background: #8c1d1e;
   color: #ffffff;
   border: none;
   padding: 9px 15px;
-  border-radius: 9999px;
+  border-radius: 3px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -259,16 +259,16 @@
 }
 
 .btn-call-again:hover {
-  background: #cff83e;
-  color: #0b0f0e;
+  background: #701516;
+  color: #ffffff;
 }
 
 .btn-open-chat {
-  background: #e8f1ec;
-  color: #0b0f0e;
+  background: #f0f0ee;
+  color: #2b2b2b;
   border: none;
   padding: 9px 15px;
-  border-radius: 9999px;
+  border-radius: 3px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;

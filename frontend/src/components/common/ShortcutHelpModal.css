@@ -34,9 +34,9 @@
 .lr-shortcut-badge {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
-  background: #e8f1ec;
-  color: #166534;
+  border-radius: 4px;
+  background: #f0f0ee;
+  color: #8c1d1e;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -45,9 +45,9 @@
 
 .lr-shortcut-head h2 {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  font-family: var(--font-serif);
 }
 
 .lr-shortcut-head p {

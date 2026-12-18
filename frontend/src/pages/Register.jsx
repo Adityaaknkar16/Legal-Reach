@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, AlertCircle, CheckCircle2, User, Mail, Lock, ArrowRight } from 'lucide-react';
 import { API_URL } from '../config/env';
+import CustomSelect from '../components/common/CustomSelect';
 import '../styles/AuthTheme.css';
 
 const Register = () => {
@@ -136,16 +137,16 @@ const Register = () => {
 
           <div className="lr-auth-field">
             <label htmlFor="lr-reg-role">Account Role</label>
-            <select
+            <CustomSelect
               id="lr-reg-role"
               name="role"
               value={formData.role}
               onChange={handleChange}
-              className="lr-auth-select"
-            >
-              <option value="client">I am a Client</option>
-              <option value="lawyer">I am a Lawyer</option>
-            </select>
+              options={[
+                { value: 'client', label: 'I am a Client' },
+                { value: 'lawyer', label: 'I am a Lawyer' }
+              ]}
+            />
           </div>
 
           {formData.role === 'lawyer' && (

@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -49,6 +50,9 @@ const waitForEvent = (socket, event, timeoutMs = 4000) =>
 
 describe('LegalReach Socket.io real-time integration', () => {
   beforeAll(async () => {
+    if (!process.env.JWT_SECRET) {
+      process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+    }
     mongoServer = await MongoMemoryServer.create();
     await mongoose.connect(mongoServer.getUri());
 

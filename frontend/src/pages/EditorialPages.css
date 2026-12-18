@@ -1,0 +1,395 @@
+/* ---------- Editorial Section Page Templates (Monochrome, Stone, Charcoal & Burgundy) ---------- */
+
+.ep-hero {
+  position: relative;
+  background: var(--lp-stone);
+  border-bottom: 1px solid var(--lp-border);
+  overflow: hidden;
+  padding: 56px 0;
+}
+
+.ep-hero.is-dark {
+  background: var(--lp-charcoal);
+  color: #f3f3f1;
+}
+
+.ep-hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  opacity: 0.14;
+  filter: grayscale(100%);
+  pointer-events: none;
+}
+
+.ep-hero.is-dark .ep-hero-bg {
+  opacity: 0.16;
+}
+
+.ep-hero-inner {
+  position: relative;
+  z-index: 2;
+}
+
+.ep-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+  margin-bottom: 16px;
+}
+
+.ep-hero.is-dark .ep-breadcrumb {
+  color: #b8b8b5;
+}
+
+.ep-breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ep-breadcrumb a:hover {
+  color: var(--lp-burgundy);
+}
+
+.ep-hero.is-dark .ep-breadcrumb a:hover {
+  color: #ffffff;
+}
+
+.ep-hero-title {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 4.2vw, 3.1rem);
+  line-height: 1.08;
+  max-width: 720px;
+}
+
+.ep-hero-sub {
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--lp-muted);
+  max-width: 620px;
+}
+
+.ep-hero.is-dark .ep-hero-sub {
+  color: #cfcfcc;
+}
+
+.ep-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Band layouts */
+.ep-band {
+  padding: 58px 0;
+  background: #ffffff;
+  border-bottom: 1px solid var(--lp-border);
+}
+
+.ep-band.is-stone {
+  background: var(--lp-stone);
+}
+
+.ep-band.is-charcoal {
+  background: var(--lp-charcoal);
+  color: #f3f3f1;
+}
+
+/* Numbered workflow step grid */
+.ep-steps-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+}
+
+.ep-step-card {
+  background: #ffffff;
+  border: 1px solid var(--lp-border);
+  border-top: 3px solid var(--lp-burgundy);
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ep-step-num {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  line-height: 1;
+  color: #b5b5b2;
+}
+
+.ep-step-card h3 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--lp-ink);
+}
+
+.ep-step-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--lp-muted);
+}
+
+.ep-step-meta {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--lp-border);
+  font-size: 12px;
+  color: var(--lp-burgundy);
+  font-weight: 600;
+}
+
+/* Practice areas catalog */
+.ep-areas-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+.ep-area-card {
+  background: #ffffff;
+  border: 1px solid var(--lp-border);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.ep-area-card:hover {
+  border-color: var(--lp-burgundy);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.06);
+}
+
+.ep-area-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ep-area-head h3 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--lp-ink);
+}
+
+.ep-area-idx {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  color: #b5b5b2;
+}
+
+.ep-area-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--lp-muted);
+}
+
+.ep-area-topics {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: #4f4f4d;
+  line-height: 1.6;
+}
+
+.ep-area-link {
+  margin-top: auto;
+  padding-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-burgundy);
+  text-decoration: none;
+}
+
+.ep-area-link:hover {
+  text-decoration: underline;
+}
+
+/* Split editorial content */
+.ep-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.ep-checklist-box {
+  background: var(--lp-stone);
+  border: 1px solid var(--lp-border);
+  border-left: 3px solid var(--lp-burgundy);
+  padding: 26px 24px;
+}
+
+.ep-checklist-box h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.ep-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ep-check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--lp-ink);
+}
+
+.ep-photo-frame {
+  border: 1px solid var(--lp-border);
+  background: #ffffff;
+  padding: 10px;
+}
+
+.ep-photo-frame img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+  filter: grayscale(100%);
+}
+
+/* Legal prose container in Editorial theme */
+.ep-doc-wrap {
+  max-width: 780px;
+}
+
+.ep-doc-wrap h2 {
+  margin: 34px 0 10px;
+  font-size: 23px;
+  color: var(--lp-ink);
+}
+
+.ep-doc-wrap p,
+.ep-doc-wrap li {
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: #4f4f4d;
+}
+
+.ep-doc-wrap ul {
+  padding-left: 20px;
+  margin: 0 0 16px;
+}
+
+.ep-doc-wrap a {
+  color: var(--lp-burgundy);
+}
+
+/* Contact details grid */
+.ep-contact-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.ep-contact-card {
+  background: var(--lp-stone);
+  border: 1px solid var(--lp-border);
+  border-top: 2px solid var(--lp-burgundy);
+  padding: 18px 20px;
+}
+
+.ep-contact-card h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ep-contact-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--lp-muted);
+}
+
+.ep-contact-card a {
+  color: var(--lp-burgundy);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.ep-contact-card a:hover {
+  text-decoration: underline;
+}
+
+.ep-btn-outline-light {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 3px;
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ep-btn-outline-light:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@media (min-width: 768px) {
+  .ep-steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ep-areas-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ep-split {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 40px;
+  }
+
+  .ep-contact-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .ep-steps-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ep-areas-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ep-contact-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

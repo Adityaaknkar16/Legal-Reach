@@ -1,7 +1,7 @@
 .case-vault-container {
   width: 100%;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #0b0f0e;
+  font-family: var(--font-sans);
+  color: #122420;
 }
 
 .vault-top-bar {
@@ -15,23 +15,24 @@
 
 .vault-top-bar h2 {
   margin: 0 0 4px;
-  color: #0b0f0e;
-  font-size: 21px;
-  font-weight: 700;
+  color: #122420;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
 }
 
 .vault-top-bar p {
   margin: 0;
-  color: #55605a;
+  color: #5a6561;
   font-size: 14px;
 }
 
 .btn-upload-vault {
-  background: #0b0f0e;
+  background: #8c1d1e;
   color: #ffffff;
   border: none;
   padding: 11px 20px;
-  border-radius: 9999px;
+  border-radius: 3px;
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 600;
@@ -44,8 +45,8 @@
 }
 
 .btn-upload-vault:hover {
-  background: #cff83e;
-  color: #0b0f0e;
+  background: #701516;
+  color: #ffffff;
   transform: translateY(-1px);
 }
 
@@ -279,10 +280,10 @@
 .btn-view-doc {
   flex: 1;
   text-align: center;
-  background: #0b0f0e;
+  background: #2b2b2b;
   color: #ffffff;
   padding: 10px 14px;
-  border-radius: 9999px;
+  border-radius: 3px;
   text-decoration: none;
   font-size: 13px;
   font-weight: 600;
@@ -294,8 +295,8 @@
 }
 
 .btn-view-doc:hover {
-  background: #cff83e;
-  color: #0b0f0e;
+  background: #8c1d1e;
+  color: #ffffff;
 }
 
 .btn-delete-doc {
@@ -458,20 +459,20 @@
 }
 
 .btn-submit {
-  background: #0b0f0e;
+  background: #8c1d1e;
   border: none;
   color: #ffffff;
   padding: 10px 22px;
-  border-radius: 9999px;
+  border-radius: 3px;
   font-family: inherit;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13.5px;
   cursor: pointer;
 }
 
 .btn-submit:hover:not(:disabled) {
-  background: #cff83e;
-  color: #0b0f0e;
+  background: #701516;
+  color: #ffffff;
 }
 
 .btn-submit:disabled {

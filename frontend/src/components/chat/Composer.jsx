@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Paperclip, Mic, Square, Send, X, FileText, AlertCircle, UploadCloud } from 'lucide-react';
 import { requestNotificationPermission } from '../../utils/browserNotifications';
 
@@ -90,7 +90,22 @@ const Composer = ({
   const fileRef = useRef(null);
   const recorderRef = useRef(null);
   const timerRef = useRef(null);
+  const recStartTimeRef = useRef(0);
   const chunksRef = useRef([]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        try {
+          recorderRef.current.onstop = null;
+          recorderRef.current.stop();
+        } catch {
+          // Ignore recorder stop errors during unmount
+        }
+      }
+    };
+  }, []);
 
   const isUploading = Boolean(uploadProgress);
   const text = Object.prototype.hasOwnProperty.call(draftsByKey, activeKey)
@@ -212,16 +227,19 @@ const Composer = ({
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const elapsedSec = Math.max(1, Math.round((Date.now() - recStartTimeRef.current) / 1000));
         if (blob.size > MAX_FILE_BYTES) {
           setFileError('Recorded voice note exceeds the 10 MB limit.');
         } else if (blob.size > 0) {
-          onSendVoice(blob, recSeconds || 1);
+          onSendVoice(blob, elapsedSec);
         }
         setRecSeconds(0);
       };
+      recStartTimeRef.current = Date.now();
       recorder.start();
       recorderRef.current = recorder;
       setRecording(true);
+      if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => setRecSeconds((s) => s + 1), 1000);
     } catch {
       setFileError('Microphone permission is blocked. Enable mic access in browser site settings.');

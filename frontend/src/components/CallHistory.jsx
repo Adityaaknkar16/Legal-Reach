@@ -66,8 +66,10 @@ const CallHistory = ({ currentUserId }) => {
     fetchCallHistory();
   }, [fetchCallHistory]);
 
-  const formatDuration = (seconds) => {
-    if (!seconds || seconds <= 0) return '0s (Missed)';
+  const formatDuration = (seconds, status) => {
+    if (!seconds || seconds <= 0) {
+      return status === 'declined' || status === 'rejected' ? '0s (Declined)' : '0s (Missed)';
+    }
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     if (mins === 0) return `${secs}s`;
@@ -86,7 +88,9 @@ const CallHistory = ({ currentUserId }) => {
   const filteredCalls = calls.filter(call => {
     if (filterType === 'video') return call.callType === 'video';
     if (filterType === 'audio') return call.callType === 'audio';
-    if (filterType === 'missed') return call.status === 'missed' || call.status === 'rejected';
+    if (filterType === 'missed') {
+      return call.status === 'missed' || call.status === 'declined' || call.status === 'rejected';
+    }
     return true;
   });
 
@@ -184,7 +188,8 @@ const CallHistory = ({ currentUserId }) => {
             const myIdStr = (user._id || currentUserId)?.toString();
             const isCaller = callerIdStr === myIdStr;
             const otherParticipant = isCaller ? call.receiver : call.caller;
-            const isMissed = call.status === 'missed' || call.status === 'rejected';
+            const isMissed =
+              call.status === 'missed' || call.status === 'declined' || call.status === 'rejected';
 
             return (
               <div key={call._id} className="call-item-card">
@@ -227,7 +232,7 @@ const CallHistory = ({ currentUserId }) => {
                     <span>•</span>
                     <span className="meta-duration">
                       <Clock size={13} style={{ display: 'inline', marginRight: '4px', verticalAlign: '-1px' }} />
-                      Duration: <strong>{formatDuration(call.duration)}</strong>
+                      Duration: <strong>{formatDuration(call.duration, call.status)}</strong>
                     </span>
                   </div>
                 </div>

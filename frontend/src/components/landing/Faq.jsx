@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { useReveal } from './useReveal';
 
 const FAQS = [
@@ -93,6 +94,13 @@ const Faq = () => {
               </div>
             );
           })}
+        </div>
+
+        <div style={{ marginTop: '20px' }}>
+          <Link to="/faq" className="lp-practice-text-link" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <span>Open standalone FAQ page</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

@@ -1,19 +1,19 @@
 .lr-cal-wrap {
   position: relative;
   width: 100%;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .lr-cal-trigger {
   width: 100%;
-  background: #f4f8f5;
-  border: 1px solid rgba(11, 15, 14, 0.1);
+  background: #f6f4ef;
+  border: 1px solid rgba(18, 36, 32, 0.12);
   border-radius: 14px;
   padding: 12px 14px;
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  color: #0b0f0e;
+  color: #122420;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -23,20 +23,20 @@
 }
 
 .lr-cal-trigger:hover {
-  background: #edf4ef;
-  border-color: rgba(11, 15, 14, 0.2);
+  background: #ebe7de;
+  border-color: rgba(18, 36, 32, 0.22);
 }
 
 .lr-cal-trigger.is-open,
 .lr-cal-trigger:focus-visible {
   outline: none;
   background: #ffffff;
-  border-color: #0b0f0e;
-  box-shadow: 0 0 0 3px rgba(63, 191, 106, 0.18);
+  border-color: #122420;
+  box-shadow: 0 0 0 3px rgba(197, 174, 138, 0.25);
 }
 
 .lr-cal-trigger-placeholder {
-  color: #7b8781;
+  color: #7a837f;
   font-weight: 400;
 }
 
@@ -47,10 +47,10 @@
   right: 0;
   z-index: 40;
   background: #ffffff;
-  border: 1px solid rgba(11, 15, 14, 0.1);
-  border-radius: 22px;
+  border: 1px solid rgba(18, 36, 32, 0.12);
+  border-radius: 20px;
   padding: 16px;
-  box-shadow: 0 20px 48px rgba(11, 15, 14, 0.16);
+  box-shadow: 0 20px 48px rgba(18, 36, 32, 0.16);
   animation: lrCalPopIn 140ms ease-out;
 }
 
@@ -73,9 +73,10 @@
 }
 
 .lr-cal-month-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: #0b0f0e;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: #122420;
   letter-spacing: -0.01em;
 }
 
@@ -89,9 +90,9 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 1px solid rgba(11, 15, 14, 0.08);
-  background: #f4f8f5;
-  color: #0b0f0e;
+  border: 1px solid rgba(18, 36, 32, 0.1);
+  background: #f6f4ef;
+  color: #122420;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -100,7 +101,8 @@
 }
 
 .lr-cal-nav-btn:hover:not(:disabled) {
-  background: #cff83e;
+  background: #8c1d1e;
+  color: #ffffff;
   transform: scale(1.05);
 }
 
@@ -120,7 +122,7 @@
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  color: #7b8781;
+  color: #7a837f;
   padding: 4px 0;
 }
 
@@ -139,7 +141,7 @@
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
-  color: #0b0f0e;
+  color: #122420;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -148,24 +150,24 @@
 }
 
 .lr-cal-day:hover:not(:disabled):not(.is-selected) {
-  background: #e8f1ec;
+  background: #ebe7de;
 }
 
 .lr-cal-day.is-outside {
-  color: #a5b0aa;
+  color: #a3aba7;
 }
 
 .lr-cal-day.is-today:not(.is-selected) {
-  border-color: #3fbf6a;
-  color: #166534;
+  border-color: #8c1d1e;
+  color: #8c1d1e;
   font-weight: 700;
 }
 
 .lr-cal-day.is-selected {
-  background: #0b0f0e;
-  color: #cff83e;
+  background: #8c1d1e;
+  color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 4px 12px rgba(11, 15, 14, 0.22);
+  box-shadow: 0 4px 12px rgba(140, 29, 30, 0.25);
 }
 
 .lr-cal-day:disabled {
@@ -180,7 +182,7 @@
   gap: 8px;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid rgba(11, 15, 14, 0.08);
+  border-top: 1px solid rgba(18, 36, 32, 0.08);
 }
 
 .lr-cal-foot-btn {
@@ -189,7 +191,7 @@
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  color: #55605a;
+  color: #5a6561;
   padding: 5px 10px;
   border-radius: 9999px;
   cursor: pointer;
@@ -197,16 +199,16 @@
 }
 
 .lr-cal-foot-btn:hover {
-  background: #f4f8f5;
-  color: #0b0f0e;
+  background: #f6f4ef;
+  color: #122420;
 }
 
 .lr-cal-foot-btn.is-accent {
-  background: #e8f1ec;
-  color: #166534;
+  background: #f0f0ee;
+  color: #8c1d1e;
 }
 
 .lr-cal-foot-btn.is-accent:hover {
-  background: #cff83e;
-  color: #0b0f0e;
+  background: #8c1d1e;
+  color: #ffffff;
 }

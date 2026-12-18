@@ -17,6 +17,8 @@ services:
         generateValue: true
       - key: DATA_ENCRYPTION_KEY
         generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
       - key: CLIENT_URL
         sync: false
       - key: BACKEND_URL
@@ -36,4 +38,10 @@ services:
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: OPENAI_API_KEY
         sync: false

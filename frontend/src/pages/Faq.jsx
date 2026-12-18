@@ -1,67 +1,126 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
-import './LegalPages.css';
+import { ArrowRight, ChevronDown } from 'lucide-react';
+import EditorialLayout from '../components/landing/EditorialLayout';
 
 const FAQ_ITEMS = [
   {
     q: 'How are advocates verified?',
-    a: 'Every advocate submits their Bar Council enrolment and identity documents after registering. An administrator reviews the application before the profile appears in the directory. Unverified applications stay pending and cannot be booked.'
+    a: 'Every advocate provides their Bar Council enrollment number, State Bar Council details, KYC numbers, and Sanad or Certificate of Practice PDFs during registration. An administrator reviews these documents before the profile appears publicly in the directory.'
   },
   {
-    q: 'Are my messages really private?',
-    a: 'Yes. Chat messages are encrypted in your browser before being sent, and the server only stores the encrypted result. Live consultations run peer-to-peer over WebRTC, so audio and video are not recorded on our servers.'
+    q: 'How do I pick a lawyer?',
+    a: 'Open the Verified Directory and filter by specialization, city, experience, or name. Inspect Bar Council credentials and chambers details on any advocate profile before booking a slot.'
+  },
+  {
+    q: 'Are messages and calls private?',
+    a: 'Yes. Consultation chat and uploaded attachments use client-side WebCrypto ECDH P-256 and AES-256-GCM encryption before delivery. Live voice and video calls run peer-to-peer over WebRTC with JWT participant checks.'
   },
   {
     q: 'How much does a consultation cost?',
-    a: 'LegalReach does not set prices. Each advocate states their own fee and consultation mode on their profile. You can compare advocates by practice area, experience and city before booking.'
+    a: '[Placeholder: Consultation fee filtering and upfront per-session pricing are not yet implemented in the platform. Confirm fee expectations directly with the advocate before proceeding.]'
   },
   {
     q: 'Can I share documents before the consultation?',
-    a: 'Yes. Once you are connected with an advocate you can upload PDFs, images and voice memos to the case document vault, then discuss them in chat or on a call.'
+    a: 'Yes. Inside encrypted chat you can attach PDF or image files up to 10 MB, and in the Case Documents Vault you can store or share petitions, notices, contracts, and evidence files up to 20 MB.'
   },
   {
     q: 'How do I join as an advocate?',
-    a: 'Use the advocate registration page to create an account and submit your enrolment details. You will be able to take clients once an administrator approves your application.'
+    a: 'Complete the advocate application at Join as Advocate and upload your Sanad, Certificate of Practice, and government ID. Once an admin approves your application, you receive confirmation by email.'
   },
   {
     q: 'Can I use LegalReach on my phone?',
-    a: 'Yes. The platform is responsive and works in current mobile browsers. Video consultations work best over a stable connection.'
+    a: 'Yes. All landing, directory, booking, chat, and WebRTC consultation views adapt cleanly down to mobile phone viewports.'
   },
   {
-    q: 'What if I cannot find the right lawyer?',
-    a: 'Use the directory filters to narrow by practice area and city, or contact our team and we will help you find a suitable advocate.'
+    q: 'Is this legal advice?',
+    a: 'LegalReach connects you with lawyers; it does not provide legal advice itself. Legal advice is provided solely by the independent Bar-verified advocate you consult.'
   }
 ];
 
-const Faq = () => (
-  <main className="lr-doc">
-    <div className="lr-doc-container">
-      <span className="lr-doc-kicker">Support</span>
-      <h1>Frequently asked questions</h1>
-      <p className="lr-doc-lede">
-        Short answers about verification, privacy, pricing and getting started on LegalReach.
-      </p>
+const Faq = () => {
+  const [openIndex, setOpenIndex] = useState(0);
 
-      <div className="lr-faq">
-        {FAQ_ITEMS.map((item) => (
-          <details key={item.q} className="lr-faq-item">
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
-      </div>
+  return (
+    <EditorialLayout title="Frequently Asked Questions">
+      <section className="ep-hero" aria-labelledby="ep-faq-page-title">
+        <img src="/images/card-columns.jpg" alt="" aria-hidden="true" className="ep-hero-bg" />
+        <div className="lp-container-narrow ep-hero-inner">
+          <div className="ep-breadcrumb">
+            <Link to="/">Home</Link>
+            <span aria-hidden="true">/</span>
+            <span>FAQ</span>
+          </div>
+          <h1 id="ep-faq-page-title" className="ep-hero-title">
+            Frequently Asked Questions
+          </h1>
+          <p className="ep-hero-sub">
+            Clear answers about Bar Council verification, chat &amp; video privacy, scheduling, and
+            how LegalReach operates.
+          </p>
+          <div className="ep-hero-actions">
+            <Link to="/find-lawyers" className="lp-btn-burgundy">
+              <span>Find a lawyer</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+            <Link to="/contact" className="lp-btn-outline-dark">
+              Contact support
+            </Link>
+          </div>
+        </div>
+      </section>
 
-      <div className="lr-doc-actions">
-        <Link to="/contact" className="lr-doc-btn is-solid">
-          Still have a question <ArrowUpRight size={15} />
-        </Link>
-        <Link to="/find-lawyers" className="lr-doc-btn">
-          Find lawyers
-        </Link>
-      </div>
-    </div>
-  </main>
-);
+      <section className="ep-band is-stone" aria-labelledby="ep-faq-list-heading">
+        <div className="lp-container-narrow">
+          <div className="lp-section-head">
+            <span className="lp-kicker">Support reference</span>
+            <h2 id="ep-faq-list-heading" className="lp-section-title">
+              Common questions from citizens and advocates
+            </h2>
+          </div>
+
+          <div className="lp-faq-list" style={{ maxWidth: '820px' }}>
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openIndex === idx;
+              const panelId = `ep-faq-panel-${idx}`;
+              const btnId = `ep-faq-btn-${idx}`;
+
+              return (
+                <div key={item.q} className="lp-faq-item">
+                  <h3 style={{ margin: 0 }}>
+                    <button
+                      id={btnId}
+                      type="button"
+                      className="lp-faq-trigger"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenIndex(isOpen ? -1 : idx)}
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown
+                        size={17}
+                        aria-hidden="true"
+                        style={{
+                          flexShrink: 0,
+                          transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                          transition: 'transform 150ms ease'
+                        }}
+                      />
+                    </button>
+                  </h3>
+                  {isOpen && (
+                    <div id={panelId} role="region" aria-labelledby={btnId} className="lp-faq-answer">
+                      <p style={{ margin: 0 }}>{item.a}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    </EditorialLayout>
+  );
+};
 
 export default Faq;

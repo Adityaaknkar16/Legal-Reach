@@ -1,10 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUp, ArrowUpRight } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Award, CheckCircle2, Scale, ShieldCheck } from 'lucide-react';
 import './FooterSection.css';
 
 const PLATFORM_LINKS = [
   { label: 'Find a lawyer', to: '/find-lawyers' },
+  { label: 'Legal Assistant', to: '/assistant' },
   { label: 'Join as a lawyer', to: '/lawyer-register' },
   { label: 'Messages', to: '/chat' },
   { label: 'Case documents', to: '/service' },
@@ -18,6 +19,13 @@ const LEGAL_LINKS = [
   { label: 'Privacy Policy', to: '/privacy' },
   { label: 'FAQ', to: '/faq' },
   { label: 'Contact', to: '/contact' }
+];
+
+const VALUES = [
+  { icon: Scale, label: 'Professionalism' },
+  { icon: ShieldCheck, label: 'Reliability' },
+  { icon: CheckCircle2, label: 'Accountability' },
+  { icon: Award, label: 'Results' }
 ];
 
 const FooterSection = () => {
@@ -38,10 +46,10 @@ const FooterSection = () => {
 
             <div>
               <p className="lr-footer-tagline">
-                Find a Bar-verified lawyer, and consult online.
+                Your case is our concern. Your result is our priority.
               </p>
               <p className="lr-footer-disclaimer">
-                LegalReach connects you with lawyers; it does not provide legal advice itself.
+                LegalReach connects you with Bar-verified advocates; it does not provide legal advice itself.
               </p>
             </div>
           </div>
@@ -98,15 +106,18 @@ const FooterSection = () => {
         </div>
       </div>
 
-      <div className="lr-footer-crowd-wrap" aria-hidden="true">
-        <img
-          src="/footer-crowd.svg"
-          alt=""
-          width="1440"
-          height="240"
-          loading="lazy"
-          className="lr-footer-crowd-img"
-        />
+      <div className="lr-footer-crowd-wrap">
+        <div className="lr-footer-values-bar">
+          {VALUES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.label} className="lr-footer-value-item">
+                <Icon size={20} strokeWidth={1.6} className="lr-footer-value-icon" aria-hidden="true" />
+                <span>{item.label}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </footer>
   );

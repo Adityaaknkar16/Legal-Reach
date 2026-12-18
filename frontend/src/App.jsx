@@ -6,6 +6,10 @@ import { ToastProvider } from './context/ToastContext';
 import { CallProvider } from './context/CallContext';
 import ShortcutHelpModal from './components/common/ShortcutHelpModal';
 import LandingPage from './pages/LandingPage';
+import HowItWorksPage from './pages/HowItWorksPage';
+import PracticeAreasPage from './pages/PracticeAreasPage';
+import ForLawyersPage from './pages/ForLawyersPage';
+import TrustPage from './pages/TrustPage';
 import HideOnLanding from './components/landing/HideOnLanding';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -28,6 +32,8 @@ import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
 import Faq from './pages/Faq';
 import Contact from './pages/Contact';
+import AssistantPage from './pages/AssistantPage';
+import AssistantWidget from './components/assistant/AssistantWidget';
 import NotFound from './pages/NotFound';
 
 const ScrollToTop = () => {
@@ -50,6 +56,10 @@ const App = () => {
           </HideOnLanding>
           <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/how-it-works" element={<HowItWorksPage />} />
+        <Route path="/practice-areas" element={<PracticeAreasPage />} />
+        <Route path="/for-lawyers" element={<ForLawyersPage />} />
+        <Route path="/trust" element={<TrustPage />} />
         <Route path="/app" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -72,11 +82,14 @@ const App = () => {
         <Route path="/terms" element={<Terms />} />
         <Route path="/faq" element={<Faq />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/assistant" element={<AssistantPage />} />
+        <Route path="/chatbot" element={<AssistantPage />} />
         <Route path="*" element={<NotFound />} />
           </Routes>
           <HideOnLanding>
             <FooterSection />
           </HideOnLanding>
+          <AssistantWidget />
         </CallProvider>
       </ToastProvider>
     </Router>

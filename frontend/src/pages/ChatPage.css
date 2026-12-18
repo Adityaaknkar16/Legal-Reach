@@ -1,26 +1,26 @@
 :root {
-  --lr-black: #0b0f0e;
+  --lr-black: #2b2b2b;
   --lr-white: #ffffff;
-  --lr-mint: #e8f1ec;
-  --lr-mint-tint: #eff6f2;
-  --lr-green: #3fbf6a;
-  --lr-orange: #f5a524;
-  --lr-grey-50: #f6f8f7;
-  --lr-grey-100: #eef1ef;
-  --lr-grey-200: #dfe5e1;
-  --lr-grey-400: #8e9892;
-  --lr-grey-500: #66706a;
-  --lr-grey-700: #2b332f;
-  --lr-shadow: 0 24px 60px rgba(11, 15, 14, 0.08);
+  --lr-mint: #f0f0ee;
+  --lr-mint-tint: #f5f5f4;
+  --lr-green: #8c1d1e;
+  --lr-orange: #8c1d1e;
+  --lr-grey-50: #f7f7f6;
+  --lr-grey-100: #ededeb;
+  --lr-grey-200: #dededc;
+  --lr-grey-400: #8e8e8b;
+  --lr-grey-500: #5c5c5c;
+  --lr-grey-700: #383838;
+  --lr-shadow: 0 18px 44px rgba(0, 0, 0, 0.08);
   --lr-transition: 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lr-chat-backdrop {
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans);
   min-height: calc(100vh - 76px);
   height: calc(100vh - 76px);
   padding: 14px 24px 20px 24px;
-  background: linear-gradient(135deg, #e7f3ec 0%, #faf6ec 50%, #eeebfb 100%);
+  background: #f0f0ee;
   display: flex;
   align-items: center;
   justify-content: center;

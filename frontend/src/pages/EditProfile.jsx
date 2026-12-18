@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Camera, ArrowLeft, CheckCircle2, User, Phone, MapPin, Briefcase, Building2 } from 'lucide-react';
 import { EditProfileSkeleton } from '../components/Skeleton';
+import CustomSelect from '../components/common/CustomSelect';
 import { API_URL } from '../config/env';
 import './EditProfile.css';
 
@@ -306,20 +307,19 @@ const EditProfile = () => {
 
               <div className="form-grid">
                 <div className="field-group">
-                  <label>Legal Specialization</label>
-                  <div className="input-icon-box">
-                    <Briefcase size={18} className="field-svg" />
-                    <select
-                      name="specialization"
-                      value={formData.specialization}
-                      onChange={handleInputChange}
-                    >
-                      <option value="">Select Specialization</option>
-                      {specializations.map((spec) => (
-                        <option key={spec} value={spec}>{spec}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <label htmlFor="lr-edit-spec">Legal Specialization</label>
+                  <CustomSelect
+                    id="lr-edit-spec"
+                    name="specialization"
+                    value={formData.specialization}
+                    onChange={handleInputChange}
+                    icon={<Briefcase size={16} />}
+                    options={[
+                      { value: '', label: 'Select Specialization' },
+                      ...specializations.map((spec) => ({ value: spec, label: spec }))
+                    ]}
+                    placeholder="Select Specialization"
+                  />
                 </div>
 
                 <div className="field-group">

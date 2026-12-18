@@ -15,6 +15,7 @@ import {
   RotateCw
 } from 'lucide-react';
 import { LawyerCardSkeleton } from '../components/Skeleton';
+import CustomSelect from '../components/common/CustomSelect';
 import { API_URL } from '../config/env';
 import './FindLawyers.css';
 
@@ -60,6 +61,7 @@ const FindLawyers = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_CHUNK_SIZE);
   const [fetchError, setFetchError] = useState('');
+  const [wakingUp, setWakingUp] = useState(false);
 
   const [searchName, setSearchName] = useState(
     () => searchParams.get('q') || location.state?.searchName || location.state?.query || ''
@@ -122,19 +124,23 @@ const FindLawyers = () => {
   }, [location.state]);
 
   const fetchLawyers = useCallback(async () => {
+    const slowTimer = window.setTimeout(() => setWakingUp(true), 3500);
     try {
       setLoading(true);
       setFetchError('');
-      const response = await axios.get(`${API_URL}/api/auth/lawyers`, { timeout: 8000 });
+      setWakingUp(false);
+      const response = await axios.get(`${API_URL}/api/auth/lawyers`, { timeout: 45000 });
       setLawyers(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.error('Error fetching lawyers:', error);
       setFetchError(
         error.response?.data?.message ||
-          'Unable to reach the server right now. Make sure the backend is running.'
+          'Unable to reach the server right now. Check VITE_API_URL and make sure the backend is awake.'
       );
       setLawyers([]);
     } finally {
+      window.clearTimeout(slowTimer);
+      setWakingUp(false);
       setLoading(false);
     }
   }, []);
@@ -297,36 +303,34 @@ const FindLawyers = () => {
 
             <div className="lr-filter-group">
               <label htmlFor="lr-filter-spec">Specialization</label>
-              <select
+              <CustomSelect
                 id="lr-filter-spec"
+                name="specialization"
                 value={selectedSpecialization || 'All Specializations'}
+                options={SPECIALIZATIONS}
                 onChange={(e) =>
                   setSelectedSpecialization(
                     e.target.value === 'All Specializations' ? '' : e.target.value
                   )
                 }
-                className="lr-find-select"
-              >
-                {SPECIALIZATIONS.map((spec) => (
-                  <option key={spec} value={spec}>
-                    {spec}
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Filter by specialization"
+              />
             </div>
 
             <div className="lr-filter-group">
               <label htmlFor="lr-filter-sort">Sort Results</label>
-              <select
+              <CustomSelect
                 id="lr-filter-sort"
+                name="sortBy"
                 value={sortBy}
+                options={[
+                  { value: 'recommended', label: 'Recommended' },
+                  { value: 'experience', label: 'Most Experienced' },
+                  { value: 'name', label: 'Name (A–Z)' }
+                ]}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="lr-find-select"
-              >
-                <option value="recommended">Recommended</option>
-                <option value="experience">Most Experienced</option>
-                <option value="name">Name (A–Z)</option>
-              </select>
+                ariaLabel="Sort results"
+              />
             </div>
 
             <button
@@ -403,7 +407,14 @@ const FindLawyers = () => {
             )}
 
             {loading ? (
-              <LawyerCardSkeleton count={6} />
+              <>
+                {wakingUp && (
+                  <p className="lr-waking-note" role="status" style={{ margin: '0 0 12px', fontSize: '13.5px', color: '#55605a' }}>
+                    Waking up the LegalReach server — this can take ~40s on first visit...
+                  </p>
+                )}
+                <LawyerCardSkeleton count={6} />
+              </>
             ) : fetchError ? (
               <div className="lr-find-empty" role="alert">
                 <div className="lr-empty-icon-circle" style={{ background: '#fee2e2', color: '#b91c1c' }}>

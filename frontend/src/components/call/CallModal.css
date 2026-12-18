@@ -14,16 +14,16 @@
   position: relative;
   width: 100%;
   max-width: 360px;
-  background: #0b0f0e;
+  background: #2b2b2b;
   color: #ffffff;
-  border-radius: 28px;
+  border-radius: 8px;
   padding: 28px 24px 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .lr-incoming-card.is-slide-down {
@@ -226,7 +226,7 @@
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: radial-gradient(circle at top center, #15241c 0%, #0b0f0e 65%);
+  background: radial-gradient(circle at top center, #383838 0%, #1e1e1e 65%);
   color: #ffffff;
   display: flex;
   flex-direction: column;

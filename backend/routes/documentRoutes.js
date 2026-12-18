@@ -101,17 +101,33 @@ router.get('/my-documents', protect, async (req, res) => {
       .populate('sharedWith', 'name email role')
       .sort({ createdAt: -1 });
 
-    // Also fetch files shared in chat messages to unify the vault view
+    // Fetch non-deleted unencrypted chat attachments (E2EE .lrenc blobs require per-thread keys)
     const chatFiles = await Message.find({
       $or: [{ sender: myId }, { receiver: myId }],
-      fileUrl: { $exists: true, $ne: null }
+      fileUrl: { $exists: true, $ne: null },
+      deletedAt: null,
+      isE2EE: { $ne: true }
     })
       .populate('sender', 'name email role')
       .populate('receiver', 'name email role')
       .sort({ createdAt: -1 });
 
-    // Format chat files as vault items
-    const formattedChatDocs = chatFiles.map(msg => ({
+    // Format plain chat files as vault items, skipping legacy client-encrypted ciphertext blobs
+    const formattedChatDocs = chatFiles
+      .filter((msg) => {
+        const url = String(msg.fileUrl || '');
+        const name = String(msg.fileName || '');
+        const rawText = String(msg.message || '');
+        return (
+          url &&
+          !url.endsWith('.lrenc') &&
+          !name.endsWith('.lrenc') &&
+          name !== 'Encrypted attachment' &&
+          name !== 'Encrypted voice message' &&
+          !rawText.startsWith('E2EE:')
+        );
+      })
+      .map(msg => ({
       _id: msg._id,
       title: msg.fileName || (msg.fileType?.startsWith('image/') ? 'Chat Image' : 'Chat Attachment'),
       fileName: msg.fileName || 'Attachment',

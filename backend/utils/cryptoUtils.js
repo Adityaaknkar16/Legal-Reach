@@ -89,7 +89,7 @@ export const decryptMessage = (encryptedData, roomKey) => {
 
     return decrypted;
   } catch (error) {
-    console.error('Decryption error:', error);
+    console.error('Decryption error:', error?.message || 'Decryption failed');
     return null;
   }
 };

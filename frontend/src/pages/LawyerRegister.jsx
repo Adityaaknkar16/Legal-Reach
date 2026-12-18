@@ -15,6 +15,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { API_URL } from '../config/env';
+import CustomSelect from '../components/common/CustomSelect';
 import '../styles/AuthTheme.css';
 import './LawyerRegister.css';
 
@@ -278,20 +279,18 @@ const LawyerRegister = () => {
 
               <div className="lr-reg-field">
                 <label htmlFor="lr-lreg-council">State Bar Council *</label>
-                <select
+                <CustomSelect
                   id="lr-lreg-council"
                   name="stateBarCouncil"
+                  value={formData.stateBarCouncil}
                   onChange={handleChange}
-                  className="lr-reg-select"
+                  options={[
+                    { value: '', label: 'Select State Bar Council' },
+                    ...STATE_BAR_COUNCILS.map((council) => ({ value: council, label: council }))
+                  ]}
+                  placeholder="Select State Bar Council"
                   required
-                >
-                  <option value="">Select State Bar Council</option>
-                  {STATE_BAR_COUNCILS.map((council) => (
-                    <option key={council} value={council}>
-                      {council}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div className="lr-reg-field">
@@ -310,20 +309,18 @@ const LawyerRegister = () => {
 
               <div className="lr-reg-field">
                 <label htmlFor="lr-lreg-spec">Specialization *</label>
-                <select
+                <CustomSelect
                   id="lr-lreg-spec"
                   name="specialization"
+                  value={formData.specialization}
                   onChange={handleChange}
-                  className="lr-reg-select"
+                  options={[
+                    { value: '', label: 'Select Specialization' },
+                    ...SPECIALIZATIONS.map((spec) => ({ value: spec, label: spec }))
+                  ]}
+                  placeholder="Select Specialization"
                   required
-                >
-                  <option value="">Select Specialization</option>
-                  {SPECIALIZATIONS.map((spec) => (
-                    <option key={spec} value={spec}>
-                      {spec}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div className="lr-reg-field">

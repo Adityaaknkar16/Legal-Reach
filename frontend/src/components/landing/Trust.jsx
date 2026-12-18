@@ -1,4 +1,6 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { useReveal } from './useReveal';
 
 const TRUST_ITEMS = [
@@ -38,22 +40,20 @@ const Trust = () => {
         <div className="lp-trust-grid">
           {TRUST_ITEMS.map((item) => (
             <article key={item.label} className="lp-trust-item">
-              <div
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--lp-green-ink)',
-                  marginBottom: '8px'
-                }}
-              >
-                {item.label}
-              </div>
+              <span className="lp-kicker">{item.label}</span>
               <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 600 }}>{item.title}</h3>
               <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.6, color: 'var(--lp-muted)' }}>
                 {item.desc}
               </p>
             </article>
           ))}
+        </div>
+
+        <div style={{ marginTop: '22px' }}>
+          <Link to="/trust" className="lp-practice-text-link" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <span>View detailed security controls</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

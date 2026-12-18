@@ -4,23 +4,20 @@
 }
 
 .lr-details-page {
-  --lr-black: #0b0f0e;
-  --lr-lime: #cff83e;
-  --lr-lime-hover: #c2f024;
-  --lr-green: #3fbf6a;
-  --lr-mint: #e8f1ec;
-  --lr-mint-soft: #f4f8f5;
+  --lr-black: #2b2b2b;
+  --lr-lime: #8c1d1e;
+  --lr-lime-hover: #701516;
+  --lr-green: #8c1d1e;
+  --lr-mint: #f0f0ee;
+  --lr-mint-soft: #f7f7f6;
   --lr-surface: #ffffff;
-  --lr-muted: #55605a;
-  --lr-border: rgba(11, 15, 14, 0.08);
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --lr-muted: #5c5c5c;
+  --lr-border: rgba(43, 43, 43, 0.11);
+  font-family: var(--font-sans);
   color: var(--lr-black);
   min-height: calc(100vh - 64px);
   padding: 24px 20px 64px;
-  background:
-    radial-gradient(circle at 12% 6%, rgba(207, 248, 62, 0.16) 0%, transparent 34%),
-    radial-gradient(circle at 90% 10%, rgba(63, 191, 106, 0.14) 0%, transparent 38%),
-    linear-gradient(180deg, #f6faf7 0%, #f4f7f5 100%);
+  background: #f5f5f4;
 }
 
 .lr-details-shell {
@@ -53,18 +50,17 @@
 
 /* Dark Obsidian Hero Profile Banner */
 .lr-profile-hero {
-  background:
-    radial-gradient(circle at 86% 18%, rgba(207, 248, 62, 0.18) 0%, transparent 45%),
-    var(--lr-black);
+  background: #363636;
   color: #ffffff;
-  border-radius: 28px;
+  border-radius: 4px;
+  border-left: 4px solid #8c1d1e;
   padding: 32px 34px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   flex-wrap: wrap;
-  box-shadow: 0 22px 54px rgba(11, 15, 14, 0.18);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.12);
   margin-bottom: 24px;
 }
 
@@ -158,25 +154,24 @@
 
 .lr-hero-primary-btn {
   border: none;
-  background: var(--lr-lime);
-  color: var(--lr-black);
-  border-radius: 9999px;
+  background: #8c1d1e;
+  color: #ffffff;
+  border-radius: 3px;
   padding: 13px 22px;
   font-family: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   text-decoration: none;
-  transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  transition: transform 160ms ease, background-color 160ms ease;
 }
 
 .lr-hero-primary-btn:hover:not(:disabled) {
-  background: var(--lr-lime-hover);
+  background: #701516;
   transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(207, 248, 62, 0.35);
 }
 
 .lr-hero-primary-btn:disabled {
@@ -317,7 +312,7 @@
 
 .lr-privacy-strip {
   background: var(--lr-mint);
-  border: 1px solid rgba(22, 101, 52, 0.14);
+  border: 1px solid rgba(132, 106, 68, 0.22);
   border-radius: 20px;
   padding: 18px 22px;
   display: flex;
@@ -333,7 +328,7 @@
   gap: 8px;
   font-size: 13.5px;
   font-weight: 600;
-  color: #14532d;
+  color: #122420;
 }
 
 /* Sticky Right Booking Panel */
@@ -419,7 +414,7 @@
 .lr-slot-pill.is-selected {
   background: var(--lr-black);
   color: #ffffff;
-  border: 2px solid #3fbf6a;
+  border: 2px solid #c5ae8a;
   font-weight: 600;
 }
 
@@ -445,7 +440,7 @@
 .lr-mode-pill.is-selected {
   background: var(--lr-black);
   color: #ffffff;
-  border: 2px solid #3fbf6a;
+  border: 2px solid #c5ae8a;
 }
 
 .lr-booking-success-card {

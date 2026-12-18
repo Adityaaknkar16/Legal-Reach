@@ -48,7 +48,24 @@ import Composer from '../components/chat/Composer';
 import './ChatPage.css';
 
 const PAGE_LIMIT = 30;
+const ACK_TIMEOUT_MS = 15000;
 const getConvId = (a, b) => [String(a), String(b)].sort().join('_');
+
+const emitWithAckTimeout = (socket, payload, onResult, timeoutMs = ACK_TIMEOUT_MS) => {
+  let settled = false;
+  const timerId = window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    onResult(null);
+  }, timeoutMs);
+
+  socket.emit('message:send', payload, (ack) => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(timerId);
+    onResult(ack);
+  });
+};
 
 const ChatPage = () => {
   const [searchParams] = useSearchParams();
@@ -133,7 +150,7 @@ const ChatPage = () => {
       dispatch(enqueuePendingMessage({ tempId: payload.tempId, convId, payload }));
       return;
     }
-    socket.emit('message:send', payload, (ack) => {
+    emitWithAckTimeout(socket, payload, (ack) => {
       if (ack?.ok && ack.message) {
         dispatch(confirmMessageSent({ conversationId: convId, tempId: payload.tempId, message: ack.message }));
       } else {
@@ -149,8 +166,9 @@ const ChatPage = () => {
     if (!socket) return undefined;
 
     const flushQueue = () => {
+      if (!socket.connected) return;
       pendingQueueRef.current.forEach(({ tempId, convId, payload }) => {
-        socket.emit('message:send', payload, (ack) => {
+        emitWithAckTimeout(socket, payload, (ack) => {
           if (ack?.ok && ack.message) {
             dispatch(confirmMessageSent({ conversationId: convId, tempId, message: ack.message }));
           } else {

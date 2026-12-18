@@ -28,7 +28,7 @@
 .lr-progress span {
   display: block;
   height: 100%;
-  background: var(--oxblood);
+  background: var(--gold);
   transform-origin: left;
 }
 
@@ -41,10 +41,10 @@
   gap: 8px;
   font-family: var(--font-sans);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.01em;
   padding: 13px 22px;
-  border-radius: 0;
+  border-radius: 10px;
   border: 1px solid transparent;
   cursor: pointer;
   text-decoration: none;
@@ -52,12 +52,13 @@
 }
 
 .lr-btn.is-solid {
-  background: var(--ink);
-  color: var(--parchment);
+  background: #8c1d1e;
+  color: #ffffff;
 }
 
 .lr-btn.is-solid:hover {
-  background: var(--oxblood);
+  background: #701516;
+  color: #ffffff;
 }
 
 .lr-btn.is-outline {
@@ -78,15 +79,15 @@
   color: var(--ink);
   text-decoration: none;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   border-bottom: 1px solid var(--ink);
   padding-bottom: 3px;
   transition: color 180ms ease, border-color 180ms ease;
 }
 
 .lr-link-arrow:hover {
-  color: var(--oxblood);
-  border-color: var(--oxblood);
+  color: var(--lr-gold-ink, #846a44);
+  border-color: var(--lr-gold-ink, #846a44);
 }
 
 /* ---------- Hero ---------- */
@@ -150,8 +151,11 @@
   display: flex;
   align-items: stretch;
   max-width: 680px;
-  border: 1px solid var(--ink);
-  background: var(--parchment);
+  border: 1px solid rgba(18, 36, 32, 0.16);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(18, 36, 32, 0.05);
 }
 
 .lr-search-field {
@@ -224,16 +228,20 @@
 
 .lr-hero-panel {
   position: relative;
-  background: var(--ink);
-  color: var(--parchment);
+  background: #363636;
+  color: #ffffff;
   padding: 32px 30px 30px;
+  border-radius: 4px;
+  border-left: 4px solid #8c1d1e;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14);
 }
 
 .lr-hero-panel::before {
   content: '';
   position: absolute;
-  inset: 10px;
-  border: 1px solid rgba(244, 241, 234, 0.14);
+  inset: 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   pointer-events: none;
 }
 

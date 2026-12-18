@@ -1,28 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import Header from '../components/landing/Header';
 import Hero from '../components/landing/Hero';
-import ProofPlaceholder from '../components/landing/ProofPlaceholder';
 import HowItWorks from '../components/landing/HowItWorks';
+import PracticeAreas from '../components/landing/PracticeAreas';
 import FeatureBlock from '../components/landing/FeatureBlock';
 import ForLawyers from '../components/landing/ForLawyers';
-import PracticeAreas from '../components/landing/PracticeAreas';
 import Trust from '../components/landing/Trust';
 import Faq from '../components/landing/Faq';
-import CtaBand from '../components/landing/CtaBand';
 import Footer from '../components/landing/Footer';
 import './LandingPage.css';
+import './EditorialPages.css';
 
-const THEME_KEY = 'lr_landing_theme';
+const THEME_KEY = 'lr_classic_theme';
 
 const getInitialTheme = () => {
   try {
+    window.localStorage.removeItem('lr_landing_theme');
+    window.localStorage.removeItem('lr_editorial_theme');
     const saved = window.localStorage.getItem(THEME_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // Ignore storage access errors in restricted browsers
-  }
-  if (typeof window !== 'undefined' && window.matchMedia) {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
   return 'light';
 };
@@ -47,14 +45,12 @@ const LandingPage = () => {
       <Header theme={theme} onToggleTheme={toggleTheme} />
       <main id="main-content" tabIndex={-1}>
         <Hero />
-        <ProofPlaceholder items={[]} />
         <HowItWorks />
+        <PracticeAreas />
         <FeatureBlock />
         <ForLawyers />
-        <PracticeAreas />
         <Trust />
         <Faq />
-        <CtaBand />
       </main>
       <Footer theme={theme} onToggleTheme={toggleTheme} />
     </div>

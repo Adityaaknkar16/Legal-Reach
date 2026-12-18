@@ -1,102 +1,112 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, FileText, Phone, Video } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+
+const HIGHLIGHTS = [
+  {
+    num: '01',
+    title: 'Family & Civil Law',
+    desc: 'If you have questions about family settlements, custody, or civil disputes, connect with a verified specialist and schedule an online consultation.',
+    to: '/find-lawyers?specialization=Family%20Law',
+    cta: 'Browse family advocates',
+    img: '/images/contact-scales-bw.jpg'
+  },
+  {
+    num: '02',
+    title: 'Criminal Defense',
+    desc: 'Confidential guidance on bail applications, FIR matters, and criminal defense directly from Bar Council verified advocates.',
+    to: '/find-lawyers?specialization=Criminal%20Defense',
+    cta: 'Browse defense counsel',
+    img: '/images/hero-justice-bw.jpg'
+  },
+  {
+    num: '03',
+    title: 'Corporate & Contracts',
+    desc: 'Review commercial agreements, shareholder terms, and compliance filings with corporate counsel in your city or online.',
+    to: '/find-lawyers?specialization=Corporate%20Law',
+    cta: 'Browse corporate counsel',
+    img: '/images/card-columns.jpg'
+  },
+  {
+    num: '04',
+    title: 'Encrypted Consultations',
+    desc: 'Share supporting PDFs up to 10 MB with AES-256 client-side encryption and meet face-to-face via peer-to-peer WebRTC video.',
+    to: '/chat',
+    cta: 'Open encrypted chat',
+    img: '/images/contact-scales-bw.jpg'
+  }
+];
 
 const Hero = () => {
-  return (
-    <section className="lp-hero" aria-labelledby="lp-hero-title">
-      <div className="lp-container lp-hero-grid">
-        <div>
-          <span className="lp-hero-eyebrow">
-            <span className="lp-hero-dot" aria-hidden="true" />
-            <span>Bar-verified Indian advocates</span>
-          </span>
+  const [activeIdx, setActiveIdx] = useState(0);
+  const current = HIGHLIGHTS[activeIdx];
 
-          <h1 id="lp-hero-title" className="lp-hero-title">
-            Find a Bar-verified lawyer, and consult online.
+  return (
+    <section className="lp-hero-band" aria-labelledby="lp-hero-title">
+      <img
+        src="/images/hero-justice-bw.jpg"
+        alt=""
+        aria-hidden="true"
+        className="lp-hero-bg-photo"
+      />
+      <div className="lp-hero-light-scrim" aria-hidden="true" />
+
+      <div className="lp-container lp-hero-stage">
+        <div className="lp-hero-copy-col">
+          <h1 id="lp-hero-title" className="lp-hero-serif-title">
+            Your Legal Counsel
+            <br />
+            Online Across India
           </h1>
 
-          <p className="lp-hero-sub">
-            Filter advocates by specialization, city, and experience, request an appointment, and
-            speak over private chat or video.
+          <p className="lp-hero-subtitle">
+            Experienced Bar-verified advocates for family, civil, corporate &amp; criminal matters.
           </p>
 
-          <div className="lp-cta-row">
-            <Link to="/find-lawyers" className="lp-btn-primary">
-              <span>Find a lawyer</span>
-              <ArrowRight size={16} aria-hidden="true" />
+          <div className="lp-hero-actions">
+            <Link to="/find-lawyers" className="lp-btn-burgundy">
+              Find a lawyer
             </Link>
-            <Link to="/lawyer-register" className="lp-btn-secondary">
-              Join as a lawyer
+            <Link to="/lawyer-register" className="lp-btn-outline-dark">
+              Join as advocate
             </Link>
+          </div>
+
+          <div className="lp-hero-switcher" role="region" aria-label="Featured legal areas">
+            <div className="lp-switcher-body">
+              <div className="lp-switcher-thumb" aria-hidden="true">
+                <img src={current.img} alt="" />
+              </div>
+
+              <div className="lp-switcher-text">
+                <div className="lp-switcher-head">
+                  <span className="lp-switcher-num">{current.num}</span>
+                  <h2 className="lp-switcher-title">{current.title}</h2>
+                </div>
+                <p className="lp-switcher-desc">{current.desc}</p>
+                <Link to={current.to} className="lp-switcher-link">
+                  <span>{current.cta}</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="lp-switcher-tabs" role="tablist" aria-label="Select practice highlight">
+              {HIGHLIGHTS.map((item, idx) => (
+                <button
+                  key={item.num}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeIdx === idx}
+                  className={`lp-switcher-tab ${activeIdx === idx ? 'is-active' : ''}`}
+                  onClick={() => setActiveIdx(idx)}
+                >
+                  {item.num}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-
-        <aside
-          className="lp-browser-frame"
-          role="img"
-          aria-label="Static non-interactive preview of LegalReach consultation chat with Adv. Meera Kulkarni and Aarav Sharma"
-        >
-          <div className="lp-browser-top">
-            <div className="lp-browser-dots" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
-            <span style={{ fontSize: '12px', color: 'var(--lp-muted)' }}>legalreach / chat</span>
-            <span className="lp-preview-pill">Preview</span>
-          </div>
-
-          <div className="lp-mock-chat-shell" aria-hidden="true">
-            <div className="lp-mock-sidebar">
-              <div className="lp-mock-conv is-active">
-                <span className="lp-mock-avatar">MK</span>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600 }}>Adv. Meera Kulkarni</div>
-                  <div style={{ fontSize: '11px', color: 'var(--lp-muted)' }}>Property Law</div>
-                </div>
-              </div>
-              <div className="lp-mock-conv">
-                <span className="lp-mock-avatar">RD</span>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600 }}>Adv. Rohan Deshmukh</div>
-                  <div style={{ fontSize: '11px', color: 'var(--lp-muted)' }}>Corporate Law</div>
-                </div>
-              </div>
-              <div className="lp-mock-conv">
-                <span className="lp-mock-avatar">AI</span>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600 }}>Adv. Ananya Iyer</div>
-                  <div style={{ fontSize: '11px', color: 'var(--lp-muted)' }}>Family Law</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="lp-mock-thread">
-              <div className="lp-mock-head">
-                <strong>Adv. Meera Kulkarni · Online</strong>
-                <span style={{ display: 'inline-flex', gap: '8px', color: 'var(--lp-muted)' }}>
-                  <Phone size={14} />
-                  <Video size={14} />
-                </span>
-              </div>
-
-              <div className="lp-mock-bubble is-peer">
-                Hello Aarav. Please upload the draft property agreement before our slot.
-              </div>
-              <div className="lp-mock-bubble is-me">
-                Uploaded here. Please check Clause 4 on notice period.
-              </div>
-              <div className="lp-mock-file" style={{ alignSelf: 'flex-end' }}>
-                <FileText size={14} />
-                <span>lease_draft_review.pdf · 1.4 MB</span>
-              </div>
-              <div className="lp-mock-bubble is-peer">
-                Reviewed Clause 4. Ready to walk you through changes on our video call.
-              </div>
-            </div>
-          </div>
-        </aside>
       </div>
     </section>
   );

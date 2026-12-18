@@ -1,6 +1,24 @@
+# Environment variables & secrets
 .env
 .env.*
-!.env.example
 *.env
+**/.env
+**/.env.*
+**/*.env
+.envrc
+.secrets/
+*.secret
+*.secrets
+*.pem
+*.key
+*.p12
+*.pfx
+*serviceAccount*.json
+!.env.example
+!**/.env.example
+
 node_modules/
 uploads/
+coverage/
+.nyc_output/
+*.log

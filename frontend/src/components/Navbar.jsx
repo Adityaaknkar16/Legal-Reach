@@ -51,6 +51,7 @@ const Navbar = () => {
         { label: 'Practice', path: '/lawyer-dashboard' },
         { label: 'Client Desk', path: '/service' },
         { label: 'Messages', path: '/chat' },
+        { label: 'Assistant', path: '/assistant' },
         { label: 'Directory', path: '/find-lawyers' },
         { label: 'About', path: '/about' }
       ]
@@ -58,6 +59,7 @@ const Navbar = () => {
         { label: 'Home', path: '/' },
         { label: 'Find Lawyers', path: '/find-lawyers' },
         { label: 'Services', path: '/service' },
+        { label: 'Assistant', path: '/assistant' },
         ...(token && user?.role === 'client' ? [{ label: 'Dashboard', path: '/user-dashboard' }] : []),
         ...(token && user?.role === 'admin' ? [{ label: 'Admin', path: '/admin-panel' }] : []),
         ...(token && user ? [{ label: 'Messages', path: '/chat' }] : []),
