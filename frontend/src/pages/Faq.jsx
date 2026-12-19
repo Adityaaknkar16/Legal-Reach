@@ -6,31 +6,31 @@ import EditorialLayout from '../components/landing/EditorialLayout';
 const FAQ_ITEMS = [
   {
     q: 'How are advocates verified?',
-    a: 'Every advocate provides their Bar Council enrollment number, State Bar Council details, KYC numbers, and Sanad or Certificate of Practice PDFs during registration. An administrator reviews these documents before the profile appears publicly in the directory.'
+    a: 'Every advocate provides their Bar Council enrollment number, State Bar Council details, identity proof, and Sanad or Certificate of Practice documents during registration. Their profile appears in the directory only after review and approval.'
   },
   {
     q: 'How do I pick a lawyer?',
-    a: 'Open the Verified Directory and filter by specialization, city, experience, or name. Inspect Bar Council credentials and chambers details on any advocate profile before booking a slot.'
+    a: 'Open the Verified Directory and filter by specialization, city, experience, or name. Review Bar Council credentials and chamber details on any advocate profile before booking a slot.'
   },
   {
     q: 'Are messages and calls private?',
-    a: 'Yes. Consultation chat and uploaded attachments use client-side WebCrypto ECDH P-256 and AES-256-GCM encryption before delivery. Live voice and video calls run peer-to-peer over WebRTC with JWT participant checks.'
+    a: 'Yes. Consultation messages and attached files are encrypted on your device before leaving your browser. Live voice and video calls connect you directly with your advocate and are visible only to session participants.'
   },
   {
     q: 'How much does a consultation cost?',
-    a: '[Placeholder: Consultation fee filtering and upfront per-session pricing are not yet implemented in the platform. Confirm fee expectations directly with the advocate before proceeding.]'
+    a: 'Consultation fees are set independently by each advocate. Upfront fee comparison is not listed automatically yet, so confirm fees directly with your chosen advocate before proceeding.'
   },
   {
     q: 'Can I share documents before the consultation?',
-    a: 'Yes. Inside encrypted chat you can attach PDF or image files up to 10 MB, and in the Case Documents Vault you can store or share petitions, notices, contracts, and evidence files up to 20 MB.'
+    a: 'Yes. Inside your private chat you can attach PDF or image files up to 10 MB, and in the Case Documents space you can organize petitions, notices, contracts, and evidence files up to 20 MB.'
   },
   {
     q: 'How do I join as an advocate?',
-    a: 'Complete the advocate application at Join as Advocate and upload your Sanad, Certificate of Practice, and government ID. Once an admin approves your application, you receive confirmation by email.'
+    a: 'Complete the advocate application at Join as Advocate and upload your Sanad, Certificate of Practice, and government ID. Once approved, you receive an email confirmation.'
   },
   {
     q: 'Can I use LegalReach on my phone?',
-    a: 'Yes. All landing, directory, booking, chat, and WebRTC consultation views adapt cleanly down to mobile phone viewports.'
+    a: 'Yes. You can browse advocates, book appointments, message, and join voice or video calls smoothly on both mobile phones and desktop computers.'
   },
   {
     q: 'Is this legal advice?',

@@ -9,14 +9,17 @@ import { bindChatSocketListeners, canMarkConversationRead } from '../utils/socke
 import { getSocketBannerInfo } from '../state';
 import { useCall } from '../context/useCall';
 import { useToast } from '../context/useToast';
+import { StairsLoader } from '../components/Skeleton';
 import {
   decryptChatPayload,
   decryptMessage,
   encryptChatPayload,
   encryptFileForE2EE,
+  ensureChatEnvironment,
   ensureE2eeIdentity,
   generateRoomKey,
-  parseDecryptedChatEnvelope
+  parseDecryptedChatEnvelope,
+  rotateChatEnvironment
 } from '../utils/cryptoUtils';
 import { USE_MOCK_CHAT, MOCK_CONVERSATIONS, MOCK_MESSAGES_BY_PEER } from '../data/mockChatData';
 import {
@@ -96,6 +99,8 @@ const ChatPage = () => {
   const [showMediaOnly, setShowMediaOnly] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [decryptedMap, setDecryptedMap] = useState({});
+  const [chatEnvByPeer, setChatEnvByPeer] = useState({});
+  const [rotatingEnv, setRotatingEnv] = useState(false);
   const decryptedMapRef = useRef({});
   const isSelfTypingRef = useRef(false);
 
@@ -144,6 +149,21 @@ const ChatPage = () => {
       ensureE2eeIdentity(currentUserId, token).catch(() => {});
     }
   }, [useMock, user, currentUserId, token, navigate]);
+
+  // Sync per-chat isolated cryptographic environment whenever active peer changes
+  useEffect(() => {
+    if (useMock || !currentUserId || !selectedPeerId || !token) return undefined;
+    let cancelled = false;
+    ensureChatEnvironment(currentUserId, selectedPeerId, token, { forceRefresh: true })
+      .then((env) => {
+        if (cancelled || !env) return;
+        setChatEnvByPeer((prev) => ({ ...prev, [selectedPeerId]: env }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [useMock, currentUserId, selectedPeerId, token]);
 
   const sendWithAck = (socket, payload, convId) => {
     if (!socket?.connected) {
@@ -295,7 +315,7 @@ const ChatPage = () => {
       });
   };
 
-  // Asynchronously decrypt ECDH E2EE:v2 messages and conversation previews
+  // Asynchronously decrypt per-chat isolated E2EE:v3 and ECDH E2EE:v2 messages and previews
   useEffect(() => {
     if (useMock || !currentUserId || !token) return undefined;
 
@@ -303,7 +323,13 @@ const ChatPage = () => {
     const queuedRaw = new Set();
 
     const queueIfNeeded = (raw, peerId, peerObj) => {
-      if (!raw || typeof raw !== 'string' || !raw.startsWith('E2EE:v2:')) return;
+      if (
+        !raw ||
+        typeof raw !== 'string' ||
+        (!raw.startsWith('E2EE:v3:') && !raw.startsWith('E2EE:v2:'))
+      ) {
+        return;
+      }
       if (decryptedMapRef.current[raw] || queuedRaw.has(raw)) return;
       queuedRaw.add(raw);
       pendingItems.push({ raw, peerId, peerObj });
@@ -382,7 +408,7 @@ const ChatPage = () => {
     }
 
     let parsed = null;
-    if (raw.startsWith('E2EE:v2:')) {
+    if (raw.startsWith('E2EE:v3:') || raw.startsWith('E2EE:v2:')) {
       parsed = decryptedMap[raw] || decryptedMapRef.current[raw] || { text: 'Decrypting message...', files: null, audio: null };
     } else if (raw.startsWith('E2EE:v1:')) {
       parsed = parseDecryptedChatEnvelope(decryptMessage(raw, generateRoomKey(user._id, peerId)));
@@ -408,6 +434,30 @@ const ChatPage = () => {
       audioKey: parsed.audio?.key || null,
       audioMimeType: parsed.audio?.mimeType || 'audio/webm'
     };
+  };
+
+  const handleRotateChatKey = async () => {
+    if (useMock || !currentUserId || !selectedPeer?._id || !token || rotatingEnv) return;
+    setRotatingEnv(true);
+    try {
+      const updatedEnv = await rotateChatEnvironment(currentUserId, selectedPeer._id, token);
+      if (updatedEnv) {
+        setChatEnvByPeer((prev) => ({ ...prev, [selectedPeer._id]: updatedEnv }));
+        toast?.addToast?.({
+          title: 'Isolated chat key rotated',
+          body: `Key v${updatedEnv.keyVersion} (${updatedEnv.envFingerprint}) is now active for this chat.`,
+          variant: 'success'
+        });
+      }
+    } catch (err) {
+      toast?.addToast?.({
+        title: 'Key rotation failed',
+        body: err?.message || 'Unable to rotate isolated chat key.',
+        variant: 'error'
+      });
+    } finally {
+      setRotatingEnv(false);
+    }
   };
 
   const handleSend = async ({ text, files }) => {
@@ -789,7 +839,11 @@ const ChatPage = () => {
         <main className="lr-chat-main" aria-label="Active chat">
           {socketBanner && (
             <div className={`lr-conn-banner is-${socketBanner.tone}`} role="status">
-              <WifiOff size={15} aria-hidden="true" />
+              {socketBanner.tone === 'offline' ? (
+                <WifiOff size={15} aria-hidden="true" />
+              ) : (
+                <StairsLoader size="xs" decorative />
+              )}
               <span>{socketBanner.text}</span>
               {socketBanner.canRetry && (
                 <button
@@ -831,6 +885,9 @@ const ChatPage = () => {
               onOpenDocs={() => navigate(user?.role === 'lawyer' ? '/lawyer-dashboard' : '/user-dashboard')}
               onStartVoiceCall={() => startCall('audio')}
               onStartVideoCall={() => startCall('video')}
+              chatEnv={!useMock ? chatEnvByPeer[selectedPeer._id] || null : null}
+              onRotateChatKey={!useMock ? handleRotateChatKey : null}
+              rotatingEnv={rotatingEnv}
             />
           )}
 

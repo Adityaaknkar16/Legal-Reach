@@ -7,7 +7,6 @@ import {
   AlertCircle,
   CheckCircle2,
   FileCheck2,
-  Scale,
   User,
   Briefcase,
   ShieldCheck,
@@ -16,6 +15,8 @@ import {
 } from 'lucide-react';
 import { API_URL } from '../config/env';
 import CustomSelect from '../components/common/CustomSelect';
+import StairsLoader from '../components/common/StairsLoader';
+import BrandCrest from '../components/common/BrandCrest';
 import '../styles/AuthTheme.css';
 import './LawyerRegister.css';
 
@@ -153,12 +154,13 @@ const LawyerRegister = () => {
       <div className="lr-lawyer-reg-shell">
         <header className="lr-lawyer-reg-hero">
           <span className="lr-lawyer-reg-pill">
-            <Scale size={13} /> Advocate Onboarding
+            <BrandCrest size={20} fallback="scale" />
+            <span>Advocate Onboarding</span>
           </span>
-          <h1>Register as a Verified Advocate</h1>
+          <h1>Apply as a Verified Lawyer</h1>
           <p>
-            Submit your Bar Council details and KYC verification documents to list your practice
-            on LegalReach.
+            Submit your bar credentials and practice details. Our admin team reviews every
+            application before your profile goes live.
           </p>
         </header>
 
@@ -463,9 +465,12 @@ const LawyerRegister = () => {
             </div>
           </section>
 
-          <button type="submit" disabled={loading} className="lr-reg-submit-btn">
-            <span>{loading ? 'Uploading Documents...' : 'Submit Advocate Application'}</span>
-            {!loading && <ArrowRight size={17} />}
+          <button type="submit" disabled={loading} className="btn fx-97 is-solid is-block">
+            <span className="btn-label">
+              {loading && <StairsLoader size="xs" decorative />}
+              <span>{loading ? 'Uploading Documents...' : 'Submit Advocate Application'}</span>
+              {!loading && <ArrowRight size={17} />}
+            </span>
           </button>
 
           <div className="lr-reg-links">

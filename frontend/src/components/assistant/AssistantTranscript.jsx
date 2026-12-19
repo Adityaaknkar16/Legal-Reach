@@ -9,6 +9,7 @@ import {
   Scale,
   UserCheck
 } from 'lucide-react';
+import StairsLoader from '../common/StairsLoader';
 
 /**
  * Safely renders inline bold spans (**text**) and citation tokens ([1]) without raw HTML injection.
@@ -173,14 +174,18 @@ const AssistantTranscript = ({
                   <div className="lra-assistant-head">
                     <span className="lra-assistant-label">
                       <Scale size={13} aria-hidden="true" />
-                      LegalReach RAG Reference
+                      LegalReach Legal Reference
                     </span>
-                    <span className="lra-mode-tag">
-                      {msg.mode === 'gemini-rag'
-                        ? 'Gemini RAG'
-                        : msg.mode === 'openai-rag'
-                          ? 'OpenAI RAG'
-                          : 'Indexed RAG'}
+                    <span
+                      className={`lra-mode-tag${
+                        msg.mode === 'scope-guard' || msg.outOfScope ? ' is-guard' : ''
+                      }`}
+                    >
+                      {msg.mode === 'scope-guard' || msg.outOfScope
+                        ? 'Legal Scope Only'
+                        : msg.mode === 'gemini-rag' || msg.mode === 'openai-rag'
+                          ? 'AI Guide'
+                          : 'Law Index'}
                     </span>
                   </div>
 
@@ -214,11 +219,8 @@ const AssistantTranscript = ({
 
           {loading && (
             <div className="lra-msg is-assistant">
-              <div className="lra-loading-card" aria-label="Retrieving references">
-                <span className="lra-loading-dot" />
-                <span className="lra-loading-dot" />
-                <span className="lra-loading-dot" />
-                <span className="lra-loading-text">Searching legal references...</span>
+              <div className="lra-loading-card">
+                <StairsLoader size="sm" color="#8c1d1e" label="Searching legal references..." />
               </div>
             </div>
           )}

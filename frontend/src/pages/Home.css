@@ -134,8 +134,7 @@
 }
 
 .lr-line.is-italic {
-  font-style: italic;
-  font-weight: 300;
+  font-weight: 600;
   color: var(--oxblood);
 }
 
@@ -273,10 +272,10 @@
 
 .lr-panel-quote {
   margin: 22px 0 26px;
-  font-family: var(--font-serif);
+  font-family: var(--body-font);
   font-style: italic;
-  font-size: 21px;
-  line-height: 1.45;
+  font-size: 20px;
+  line-height: 1.5;
   color: var(--parchment);
 }
 
@@ -353,9 +352,9 @@
   align-items: center;
   gap: 28px;
   padding-right: 28px;
-  font-family: var(--font-serif);
-  font-size: 15px;
+  font-family: var(--body-font);
   font-style: italic;
+  font-size: 14.5px;
   color: var(--lr-text-muted);
   white-space: nowrap;
 }
@@ -404,7 +403,7 @@
 .lr-sec-index {
   font-family: var(--font-serif);
   font-size: 32px;
-  font-style: italic;
+  font-weight: 600;
   color: var(--gold);
   line-height: 1;
 }
@@ -618,7 +617,7 @@
   top: 20px;
   right: 22px;
   font-family: var(--font-serif);
-  font-style: italic;
+  font-weight: 500;
   font-size: 13px;
   color: var(--lr-text-muted);
 }
@@ -806,7 +805,7 @@
 .lr-pin-num {
   font-family: var(--font-serif);
   font-size: 44px;
-  font-style: italic;
+  font-weight: 600;
   line-height: 1;
   color: var(--gold);
 }
@@ -862,6 +861,347 @@
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+/* ---------- Expanded Home Spotlights, Client/Lawyer Split & Use Cases ---------- */
+
+.lr-kicker-crimson {
+  color: #8c1d1e;
+  font-weight: 700;
+  display: inline-block;
+  margin-bottom: 12px;
+}
+
+.lr-kicker-steel {
+  color: #c5cbd2;
+  font-weight: 700;
+  display: inline-block;
+  margin-bottom: 12px;
+}
+
+.lr-spotlight-band {
+  background: #fafaf9;
+  color: #2b2b2b;
+  padding: 84px 0;
+}
+
+.lr-spotlight-band.is-charcoal-steel {
+  background: #2f3236;
+  color: #f5f5f4;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lr-spotlight-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.lr-spotlight-title {
+  margin: 0 0 16px;
+  font-family: var(--heading-font);
+  font-size: clamp(1.75rem, 3.1vw, 2.55rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.lr-spotlight-body {
+  margin: 0 0 20px;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #55595e;
+  max-width: 560px;
+}
+
+.lr-spotlight-band.is-charcoal-steel .lr-spotlight-body {
+  color: #cfd3d8;
+}
+
+.lr-spotlight-list {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lr-spotlight-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.lr-check-crimson {
+  color: #8c1d1e;
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.lr-spotlight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lr-steel-panel {
+  background: #ffffff;
+  border: 1px solid #d4d7dc;
+  border-top: 3px solid #8c1d1e;
+  border-radius: 6px;
+  padding: 22px;
+  box-shadow: 0 16px 38px rgba(43, 46, 51, 0.08);
+}
+
+.lr-steel-panel.is-dark {
+  background: #25282c;
+  border-color: #464b52;
+  border-top-color: #8c1d1e;
+  color: #f5f5f4;
+}
+
+.lr-steel-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #e4e5e7;
+}
+
+.lr-steel-panel.is-dark .lr-steel-panel-head {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.lr-steel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #2b2b2b;
+}
+
+.lr-steel-panel.is-dark .lr-steel-badge,
+.lr-steel-badge.is-crimson {
+  color: #f0b7b8;
+}
+
+.lr-steel-status {
+  font-size: 11px;
+  font-weight: 600;
+  color: #69707a;
+}
+
+.lr-steel-panel.is-dark .lr-steel-status {
+  color: #b4bbc4;
+}
+
+.lr-steel-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lr-steel-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  background: #f5f5f4;
+  border: 1px solid #e2e4e8;
+  border-radius: 4px;
+}
+
+.lr-steel-icon {
+  color: #8c1d1e;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.lr-steel-item strong {
+  display: block;
+  font-size: 13.5px;
+  color: #2b2b2b;
+  margin-bottom: 2px;
+}
+
+.lr-steel-item span {
+  display: block;
+  font-size: 12.5px;
+  color: #5e646c;
+}
+
+.lr-steel-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lr-steel-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #eceeef;
+  font-size: 13.5px;
+}
+
+.lr-steel-prompt-row svg {
+  color: #d98283;
+  flex-shrink: 0;
+}
+
+.lr-split-roles-band {
+  background: #f2f3f5;
+}
+
+.lr-role-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.lr-role-card {
+  padding: 34px 32px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.lr-role-card.is-steel-light {
+  background: #ffffff;
+  border: 1px solid #d5d8dd;
+  border-left: 4px solid #8c1d1e;
+}
+
+.lr-role-card.is-charcoal {
+  background: #2f3236;
+  color: #ffffff;
+  border: 1px solid #444950;
+  border-left: 4px solid #8c1d1e;
+}
+
+.lr-role-tag {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #636b75;
+}
+
+.lr-role-tag.is-crimson {
+  color: #e7a7a8;
+}
+
+.lr-role-card h3 {
+  margin: 0;
+  font-family: var(--heading-font);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.lr-role-card p {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #55595e;
+}
+
+.lr-role-card.is-charcoal p {
+  color: #cfd3d8;
+}
+
+.lr-btn.is-light-on-dark {
+  background: #f5f5f4;
+  color: #2b2b2b;
+  border-color: #f5f5f4;
+}
+
+.lr-btn.is-light-on-dark:hover {
+  background: #8c1d1e;
+  color: #ffffff;
+  border-color: #8c1d1e;
+}
+
+.lr-usecases-band {
+  background: #fafaf9;
+}
+
+.lr-usecase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.lr-usecase-card {
+  background: #ffffff;
+  border: 1px solid #d9dce0;
+  border-top: 3px solid #596068;
+  border-radius: 6px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lr-usecase-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lr-usecase-num {
+  font-family: var(--heading-font);
+  font-size: 13px;
+  font-weight: 700;
+  color: #8c1d1e;
+}
+
+.lr-usecase-role {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #5b626b;
+}
+
+.lr-usecase-card blockquote {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #2b2b2b;
+  flex: 1;
+}
+
+.lr-usecase-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #69707a;
+  padding-top: 10px;
+  border-top: 1px solid #ececef;
+}
+
+@media (max-width: 980px) {
+  .lr-spotlight-grid,
+  .lr-role-split-grid,
+  .lr-usecase-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- Responsive ---------- */

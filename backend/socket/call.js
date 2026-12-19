@@ -5,9 +5,15 @@ import { finalizeCallRecord } from './callLogHelper.js';
 
 const activeCalls = new Map();
 
-const clearCallPair = (userA, userB) => {
-  if (userA) activeCalls.delete(String(userA));
-  if (userB) activeCalls.delete(String(userB));
+const clearCallPair = (userA, userB, roomId = null) => {
+  const shouldDelete = (uid) => {
+    if (!uid) return false;
+    const key = String(uid);
+    if (!roomId) return true;
+    return activeCalls.get(key)?.roomId === roomId;
+  };
+  if (shouldDelete(userA)) activeCalls.delete(String(userA));
+  if (shouldDelete(userB)) activeCalls.delete(String(userB));
 };
 
 export const handleCallDisconnect = async (io, userId) => {
@@ -138,8 +144,14 @@ export const registerCallHandlers = (io, socket) => {
 
   socket.on('call:reject', async (payload, ack) => {
     const { to, roomId, reason = 'declined' } = payload || {};
-    if (!isValidId(to)) return ack?.({ ok: false, error: 'Invalid recipient' });
-    clearCallPair(from, to);
+    if (!isValidId(to) || !(await canCommunicate(from, to))) {
+      return ack?.({ ok: false, error: 'Unauthorized recipient' });
+    }
+    if (roomId) {
+      clearCallPair(from, to, roomId);
+    } else {
+      clearCallPair(from, to);
+    }
     const callStatus = reason === 'missed' ? 'missed' : 'declined';
     await finalizeCallRecord(io, roomId, callStatus).catch(() => {});
     io.to(`user:${to}`).emit('call:reject', { from, roomId, reason: callStatus });
@@ -148,13 +160,10 @@ export const registerCallHandlers = (io, socket) => {
 
   socket.on('call:busy', async (payload, ack) => {
     const { to, roomId } = payload || {};
-    if (!isValidId(to)) return ack?.({ ok: false, error: 'Invalid recipient' });
-    if (activeCalls.get(String(to))?.roomId === roomId) {
-      activeCalls.delete(String(to));
+    if (!isValidId(to) || !(await canCommunicate(from, to))) {
+      return ack?.({ ok: false, error: 'Unauthorized recipient' });
     }
-    if (activeCalls.get(from)?.roomId === roomId) {
-      activeCalls.delete(from);
-    }
+    clearCallPair(from, to, roomId);
     await finalizeCallRecord(io, roomId, 'missed').catch(() => {});
     io.to(`user:${to}`).emit('call:busy', { from, roomId });
     return ack?.({ ok: true });
@@ -164,10 +173,10 @@ export const registerCallHandlers = (io, socket) => {
     const { to, roomId, status = 'completed' } = payload || {};
     const peer = to || activeCalls.get(from)?.peerId;
     const targetRoom = roomId || activeCalls.get(from)?.roomId;
-    clearCallPair(from, peer);
+    clearCallPair(from, peer, targetRoom);
     const finalStatus = ['completed', 'missed', 'declined'].includes(status) ? status : 'completed';
     await finalizeCallRecord(io, targetRoom, finalStatus).catch(() => {});
-    if (isValidId(peer)) {
+    if (isValidId(peer) && (await canCommunicate(from, peer))) {
       io.to(`user:${peer}`).emit('call:end', { from, roomId: targetRoom, status: finalStatus });
     }
     return ack?.({ ok: true });

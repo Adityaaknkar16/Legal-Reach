@@ -18,7 +18,7 @@ import {
   Scale,
   BadgeCheck
 } from 'lucide-react';
-import { AdminApplicationsSkeleton } from '../components/Skeleton';
+import { AdminApplicationsSkeleton, StairsLoader } from '../components/Skeleton';
 import { API_URL } from '../config/env';
 import './AdminPanel.css';
 
@@ -708,13 +708,16 @@ const AdminPanel = () => {
                 disabled={submitting}
                 onClick={executeConfirmedAction}
               >
-                {submitting
-                  ? 'Processing...'
-                  : confirmAction.type === 'approve'
-                    ? 'Confirm Approve'
-                    : confirmAction.type === 'reject'
-                      ? 'Confirm Reject'
-                      : 'Confirm Delete'}
+                {submitting && <StairsLoader size="xs" decorative />}
+                <span>
+                  {submitting
+                    ? 'Processing...'
+                    : confirmAction.type === 'approve'
+                      ? 'Confirm Approve'
+                      : confirmAction.type === 'reject'
+                        ? 'Confirm Reject'
+                        : 'Confirm Delete'}
+                </span>
               </button>
             </div>
           </div>

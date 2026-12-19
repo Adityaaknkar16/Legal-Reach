@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { CheckCircle2, AlertCircle, KeyRound, RotateCw, ArrowLeft, Mail } from 'lucide-react';
 import { API_URL } from '../config/env';
+import StairsLoader from '../components/common/StairsLoader';
 import '../styles/AuthTheme.css';
 
 const VerifyOtp = () => {
@@ -100,8 +101,10 @@ const VerifyOtp = () => {
           <KeyRound size={24} />
         </div>
 
-        <h1 className="lr-auth-heading">Verify Your Email</h1>
-        <p className="lr-auth-sub">Enter the 6-digit verification code sent to your inbox.</p>
+        <h1 className="lr-auth-heading">Verify your account</h1>
+        <p className="lr-auth-sub">
+          Enter the one-time verification code sent to your email address to secure your account.
+        </p>
 
         {error && (
           <div className="lr-auth-alert is-error" role="alert">
@@ -147,8 +150,11 @@ const VerifyOtp = () => {
             />
           </div>
 
-          <button type="submit" disabled={loading} className="lr-auth-submit">
-            {loading ? 'Verifying...' : 'Verify Account'}
+          <button type="submit" disabled={loading} className="btn fx-97 is-solid is-block">
+            <span className="btn-label">
+              {loading && <StairsLoader size="xs" decorative />}
+              <span>{loading ? 'Verifying...' : 'Verify Account'}</span>
+            </span>
           </button>
         </form>
 
@@ -169,10 +175,13 @@ const VerifyOtp = () => {
               type="button"
               onClick={handleResendOtp}
               disabled={resending}
-              className="lr-auth-resend-btn"
+              className="btn fx-97 is-sm"
+              style={{ marginTop: '8px' }}
             >
-              <RotateCw size={13} />
-              {resending ? 'Sending...' : 'Resend Code'}
+              <span className="btn-label">
+                {resending ? <StairsLoader size="xs" decorative /> : <RotateCw size={13} />}
+                <span>{resending ? 'Sending...' : 'Resend Code'}</span>
+              </span>
             </button>
           )}
         </div>

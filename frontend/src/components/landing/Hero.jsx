@@ -29,10 +29,10 @@ const HIGHLIGHTS = [
   },
   {
     num: '04',
-    title: 'Encrypted Consultations',
-    desc: 'Share supporting PDFs up to 10 MB with AES-256 client-side encryption and meet face-to-face via peer-to-peer WebRTC video.',
+    title: 'Private Consultations',
+    desc: 'Share supporting documents up to 10 MB in confidence and meet face-to-face with your advocate right in your browser.',
     to: '/chat',
-    cta: 'Open encrypted chat',
+    cta: 'Open messages',
     img: '/images/contact-scales-bw.jpg'
   }
 ];
@@ -64,11 +64,11 @@ const Hero = () => {
           </p>
 
           <div className="lp-hero-actions">
-            <Link to="/find-lawyers" className="lp-btn-burgundy">
-              Find a lawyer
+            <Link to="/find-lawyers" className="btn fx-97 is-solid">
+              <span className="btn-label">Find a lawyer</span>
             </Link>
-            <Link to="/lawyer-register" className="lp-btn-outline-dark">
-              Join as advocate
+            <Link to="/lawyer-register" className="btn fx-97 is-ink">
+              <span className="btn-label">Join as advocate</span>
             </Link>
           </div>
 

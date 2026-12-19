@@ -172,8 +172,8 @@ const FeatureBlock = () => {
                 <span className="lp-form-note">
                   Do not include privileged case details here. Share them only inside a private room.
                 </span>
-                <button type="submit" className="lp-btn-burgundy" disabled={sending}>
-                  {sending ? 'Sending...' : 'Send Message'}
+                <button type="submit" className="btn fx-97 is-solid" disabled={sending}>
+                  <span className="btn-label">{sending ? 'Sending...' : 'Send Message'}</span>
                 </button>
               </div>
             </form>

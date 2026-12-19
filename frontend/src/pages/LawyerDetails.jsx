@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   ArrowLeft,
@@ -20,7 +20,7 @@ import {
   MessageSquare,
   Scale
 } from 'lucide-react';
-import { LawyerDetailsSkeleton, SkeletonBox } from '../components/Skeleton';
+import { LawyerDetailsSkeleton, SkeletonBox, StairsLoader } from '../components/Skeleton';
 import CalendarPicker from '../components/common/CalendarPicker';
 import { API_URL } from '../config/env';
 import { useCall } from '../context/useCall';
@@ -50,6 +50,7 @@ const getStoredUser = () => {
 
 const LawyerDetails = () => {
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { startCall } = useCall();
 
@@ -61,6 +62,7 @@ const LawyerDetails = () => {
   const [booking, setBooking] = useState(false);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [notes, setNotes] = useState('');
   const [mode, setMode] = useState(() => {
     try {
       const saved = localStorage.getItem(LAST_MODE_KEY);
@@ -110,6 +112,13 @@ const LawyerDetails = () => {
   useEffect(() => {
     fetchLawyerDetails();
   }, [fetchLawyerDetails]);
+
+  useEffect(() => {
+    if (!loading && lawyer && location.hash === '#request-consultation') {
+      const target = document.getElementById('request-consultation');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading, lawyer, location.hash]);
 
   useEffect(() => {
     if (!lawyer?._id || !date) {
@@ -226,9 +235,10 @@ const LawyerDetails = () => {
       setFieldErrors({ date: '', time: '' });
       await axios.post(
         `${API_URL}/api/appointments/book`,
-        { lawyerId: lawyer._id, date, time, mode },
+        { lawyerId: lawyer._id, date, time, mode, notes: notes.trim() },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      setNotes('');
 
       setBookingReceipt({
         lawyerName: lawyer.name,
@@ -352,13 +362,15 @@ const LawyerDetails = () => {
                 <>
                   <Link
                     to={`/chat?receiverId=${lawyer._id}&receiverName=${encodeURIComponent(lawyer.name)}`}
-                    className="lr-hero-primary-btn"
+                    className="btn fx-97 is-light"
                   >
-                    <MessageSquare size={16} /> Message Advocate
+                    <span className="btn-label">
+                      <MessageSquare size={16} /> Message Advocate
+                    </span>
                   </Link>
                   <button
                     type="button"
-                    className="lr-hero-secondary-btn"
+                    className="btn fx-97 is-light"
                     onClick={() =>
                       startCall({
                         to: lawyer._id,
@@ -367,7 +379,9 @@ const LawyerDetails = () => {
                       })
                     }
                   >
-                    <Video size={16} /> Video Call
+                    <span className="btn-label">
+                      <Video size={16} /> Video Call
+                    </span>
                   </button>
                 </>
               ) : connectionStatus === 'pending' ? (
@@ -377,12 +391,14 @@ const LawyerDetails = () => {
               ) : (
                 <button
                   type="button"
-                  className="lr-hero-primary-btn"
+                  className="btn fx-97 is-light"
                   onClick={handleConnect}
                   disabled={connecting}
                 >
-                  <Send size={15} />
-                  {connecting ? 'Sending Request...' : 'Send Connection Request'}
+                  <span className="btn-label">
+                    <Send size={15} />
+                    <span>{connecting ? 'Sending Request...' : 'Send Connection Request'}</span>
+                  </span>
                 </button>
               )}
             </div>
@@ -409,18 +425,35 @@ const LawyerDetails = () => {
           <div className="lr-details-main-col">
             <section className="lr-info-card" aria-labelledby="about-advocate-heading">
               <h2 id="about-advocate-heading" className="lr-card-heading">
-                <Scale size={19} color="#166534" /> About &amp; Practice Overview
+                <Scale size={19} color="#8c1d1e" /> About &amp; Practice Focus
               </h2>
               <p className="lr-bio-copy">
                 {lawyer.bio ||
-                  'Verified LegalReach advocate available for legal consultation, document review, and case representation.'}
+                  'Verified Legal-Reach advocate available for legal consultation, document review, and case guidance.'}
               </p>
             </section>
 
-            <section className="lr-info-card" aria-labelledby="credentials-heading">
-              <h2 id="credentials-heading" className="lr-card-heading">
-                <Award size={19} color="#166534" /> Verified Credentials
+            <section className="lr-info-card" aria-labelledby="specialties-heading">
+              <h2 id="specialties-heading" className="lr-card-heading">
+                <Briefcase size={19} color="#8c1d1e" /> Practice Areas &amp; Specialties
               </h2>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <span className="lr-cred-badge-pill">
+                  {lawyer.specialization || 'General Practice'}
+                </span>
+                <span className="lr-cred-badge-pill is-steel">Legal Consultation</span>
+                <span className="lr-cred-badge-pill is-steel">Document Review</span>
+                <span className="lr-cred-badge-pill is-steel">Dispute Guidance</span>
+              </div>
+            </section>
+
+            <section className="lr-info-card" aria-labelledby="credentials-heading">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <h2 id="credentials-heading" className="lr-card-heading" style={{ margin: 0 }}>
+                  <Award size={19} color="#8c1d1e" /> Credentials &amp; Verification Status
+                </h2>
+                <span className="lr-admin-reviewed-note">Reviewed by Legal-Reach Admin Team</span>
+              </div>
 
               <div className="lr-cred-grid">
                 <div className="lr-cred-tile">
@@ -487,21 +520,27 @@ const LawyerDetails = () => {
                 <ShieldCheck size={16} /> Bar Council ID Verified
               </span>
               <span className="lr-privacy-item">
-                <Lock size={16} /> End-to-End Encrypted Chat
+                <Lock size={16} /> Client-Side Encrypted Chat
               </span>
               <span className="lr-privacy-item">
-                <Video size={16} /> Direct WebRTC Video
+                <Video size={16} /> Direct Browser Voice &amp; Video
               </span>
             </div>
           </div>
 
-          <aside className="lr-booking-card" aria-label="Book consultation appointment">
+          <aside
+            id="request-consultation"
+            className="lr-booking-card"
+            aria-label="Request a consultation"
+          >
             <div>
-              <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>
-                Book an Appointment
+              <span className="lr-availability-label">Consultation Availability</span>
+              <h3 style={{ margin: '4px 0 0', fontSize: '20px', fontWeight: 700 }}>
+                Request a Consultation
               </h3>
               <p className="lr-booking-sub">
-                Schedule a 1-on-1 encrypted consultation session with {lawyer.name}.
+                Briefly describe your legal matter so the lawyer can review context before
+                confirming.
               </p>
             </div>
 
@@ -519,7 +558,7 @@ const LawyerDetails = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <button
                     type="button"
-                    className="lr-confirm-booking-btn lr-tap-target"
+                    className="btn fx-97 is-solid is-block"
                     onClick={() =>
                       downloadConsultationIcs({
                         lawyerName: bookingReceipt.lawyerName,
@@ -530,7 +569,9 @@ const LawyerDetails = () => {
                       })
                     }
                   >
-                    <Calendar size={15} /> Add to calendar (.ics)
+                    <span className="btn-label">
+                      <Calendar size={15} /> Add to calendar (.ics)
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -604,10 +645,15 @@ const LawyerDetails = () => {
                     <Clock size={14} /> Select Time Slot
                   </label>
                   {loadingAvailability ? (
-                    <div className="lr-slot-pills" aria-busy="true" aria-label="Checking slot availability">
-                      <SkeletonBox width="100%" height="44px" />
-                      <SkeletonBox width="100%" height="44px" />
-                      <SkeletonBox width="100%" height="44px" />
+                    <div aria-busy="true" aria-label="Checking slot availability">
+                      <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0 10px' }}>
+                        <StairsLoader size="sm" color="#8c1d1e" label="Checking slot availability..." />
+                      </div>
+                      <div className="lr-slot-pills">
+                        <SkeletonBox width="100%" height="44px" />
+                        <SkeletonBox width="100%" height="44px" />
+                        <SkeletonBox width="100%" height="44px" />
+                      </div>
                     </div>
                   ) : (
                     <div className="lr-slot-pills" role="radiogroup" aria-label="Consultation time slots">
@@ -647,21 +693,39 @@ const LawyerDetails = () => {
                   )}
                 </div>
 
+                <div className="lr-booking-field">
+                  <label htmlFor="lr-booking-notes">Case Summary (Optional)</label>
+                  <textarea
+                    id="lr-booking-notes"
+                    rows={3}
+                    maxLength={1000}
+                    placeholder="Briefly describe your legal matter so the lawyer can review context before confirming."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="lr-booking-notes-input"
+                  />
+                </div>
+
                 <button
                   type="submit"
-                  className="lr-confirm-booking-btn lr-tap-target"
+                  className="btn fx-97 is-solid is-block"
                   disabled={booking || isSelfProfile}
                 >
-                  <Calendar size={16} />
-                  {isSelfProfile
-                    ? 'Your Own Profile'
-                    : booking
-                      ? 'Booking Slot...'
-                      : 'Confirm Booking'}
+                  <span className="btn-label">
+                    {booking ? <StairsLoader size="xs" decorative /> : <Calendar size={16} />}
+                    <span>
+                      {isSelfProfile
+                        ? 'Your Own Profile'
+                        : booking
+                          ? 'Sending Request...'
+                          : 'Send Consultation Request'}
+                    </span>
+                  </span>
                 </button>
 
                 <p className="lr-booking-footnote">
-                  Appointments sync immediately to your dashboard and notify the advocate.
+                  Confirmed appointments can be exported directly to Google Calendar, Outlook, or
+                  Apple Calendar.
                 </p>
               </form>
             )}

@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, ArrowRight, Archive } from 'lucide-react';
 import ConversationItem from './ConversationItem';
-import { SkeletonBox, SkeletonCircle } from '../Skeleton';
+import { SkeletonBox, SkeletonCircle, StairsLoader } from '../Skeleton';
 
 /**
  * Scrollable conversation list panel with search (Ctrl+K), keyboard arrow navigation, archived toggle, and empty state CTA.
@@ -81,15 +81,20 @@ const ConversationList = ({
 
       <div ref={listRef} className="lr-conv-scroll" role="list">
         {loading ? (
-          Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="lr-conv-row" style={{ cursor: 'default' }}>
-              <SkeletonCircle size={44} />
-              <div className="lr-skeleton-stack" style={{ gap: '6px' }}>
-                <SkeletonBox width="60%" height="14px" />
-                <SkeletonBox width="85%" height="12px" />
-              </div>
+          <>
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 8px 6px' }}>
+              <StairsLoader size="sm" color="var(--lr-green, #8c1d1e)" label="Loading conversations..." />
             </div>
-          ))
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="lr-conv-row" style={{ cursor: 'default' }}>
+                <SkeletonCircle size={44} />
+                <div className="lr-skeleton-stack" style={{ gap: '6px' }}>
+                  <SkeletonBox width="60%" height="14px" />
+                  <SkeletonBox width="85%" height="12px" />
+                </div>
+              </div>
+            ))}
+          </>
         ) : sorted.length === 0 ? (
           <div className="lr-conv-empty">
             <div style={{ fontWeight: 600, color: 'var(--lr-black)', fontSize: '14px' }}>

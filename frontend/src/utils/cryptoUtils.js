@@ -4,15 +4,20 @@ import { API_URL } from '../config/env';
 
 const E2EE_V1_PREFIX = 'E2EE:v1:';
 const E2EE_V2_PREFIX = 'E2EE:v2:';
+const E2EE_V3_PREFIX = 'E2EE:v3:';
 const FILE_MAGIC = [0x4c, 0x52, 0x45, 0x32]; // "LRE2"
 const LEGACY_SECRET = (import.meta.env.VITE_E2EE_SECRET || '').trim();
 
 const IDB_NAME = 'LegalReachE2EE';
 const IDB_STORE = 'identityKeys';
+const CHAT_ENV_STORE = 'chatEnvironments';
 
 const memoryIdentityStore = new Map();
 const peerKeyCache = new Map();
 const sharedChatKeyCache = new Map();
+const chatEnvCache = new Map();
+const chatEnvKeyCache = new Map();
+const chatEnvPromises = new Map();
 const decryptedBlobCache = new Map();
 const initPromises = new Map();
 
@@ -54,7 +59,12 @@ export const generateRoomKey = (userId1, userId2) => {
 
 export const encryptMessage = (message, roomKey) => {
   if (!message || !roomKey) return message;
-  if (typeof message === 'string' && (message.startsWith(E2EE_V1_PREFIX) || message.startsWith(E2EE_V2_PREFIX))) {
+  if (
+    typeof message === 'string' &&
+    (message.startsWith(E2EE_V1_PREFIX) ||
+      message.startsWith(E2EE_V2_PREFIX) ||
+      message.startsWith(E2EE_V3_PREFIX))
+  ) {
     return message;
   }
   const encrypted = CryptoJS.AES.encrypt(String(message), roomKey).toString();
@@ -64,7 +74,7 @@ export const encryptMessage = (message, roomKey) => {
 export const decryptMessage = (cipherOrPlain, roomKey) => {
   if (!cipherOrPlain) return '';
   const str = String(cipherOrPlain);
-  if (str.startsWith(E2EE_V2_PREFIX)) {
+  if (str.startsWith(E2EE_V2_PREFIX) || str.startsWith(E2EE_V3_PREFIX)) {
     return '[Encrypted message]';
   }
   if (!str.startsWith(E2EE_V1_PREFIX)) {
@@ -89,16 +99,73 @@ const openKeyDb = () =>
       reject(new Error('IndexedDB unavailable'));
       return;
     }
-    const req = indexedDB.open(IDB_NAME, 1);
+    const req = indexedDB.open(IDB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) {
         db.createObjectStore(IDB_STORE, { keyPath: 'userId' });
       }
+      if (!db.objectStoreNames.contains(CHAT_ENV_STORE)) {
+        db.createObjectStore(CHAT_ENV_STORE, { keyPath: 'conversationId' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
   });
+
+const hexToBytes = (hexStr) => {
+  const clean = String(hexStr || '').trim();
+  const len = Math.floor(clean.length / 2);
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+  }
+  return out;
+};
+
+const readChatEnvFromDb = async (conversationId) => {
+  if (!conversationId) return null;
+  if (chatEnvCache.has(conversationId)) {
+    return chatEnvCache.get(conversationId);
+  }
+  try {
+    const db = await openKeyDb();
+    return await new Promise((resolve) => {
+      if (!db.objectStoreNames.contains(CHAT_ENV_STORE)) {
+        resolve(null);
+        return;
+      }
+      const tx = db.transaction(CHAT_ENV_STORE, 'readonly');
+      const store = tx.objectStore(CHAT_ENV_STORE);
+      const req = store.get(String(conversationId));
+      req.onsuccess = () => {
+        if (req.result) chatEnvCache.set(conversationId, req.result);
+        resolve(req.result || null);
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+};
+
+const writeChatEnvToDb = async (envRecord) => {
+  if (!envRecord?.conversationId) return;
+  chatEnvCache.set(envRecord.conversationId, envRecord);
+  try {
+    const db = await openKeyDb();
+    if (!db.objectStoreNames.contains(CHAT_ENV_STORE)) return;
+    await new Promise((resolve) => {
+      const tx = db.transaction(CHAT_ENV_STORE, 'readwrite');
+      const store = tx.objectStore(CHAT_ENV_STORE);
+      const req = store.put(envRecord);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+    });
+  } catch {
+    // Keep memory store isolated even if IndexedDB is blocked
+  }
+};
 
 const readIdentityFromDb = async (userId) => {
   if (!userId) return null;
@@ -480,6 +547,191 @@ export const decryptWithPeerIdentity = async (
   }
 };
 
+// ---------------- Isolated Per-Chat Environment & E2EE:v3 ----------------
+const getConvIdLocal = (a, b) => [String(a), String(b)].sort().join('_');
+
+const clearConversationDerivedKeys = (conversationId) => {
+  for (const key of chatEnvKeyCache.keys()) {
+    if (key.startsWith(`${conversationId}:`)) {
+      chatEnvKeyCache.delete(key);
+    }
+  }
+};
+
+export const ensureChatEnvironment = async (
+  myId,
+  peerId,
+  token = localStorage.getItem('token'),
+  { forceRefresh = false } = {}
+) => {
+  if (!myId || !peerId) return null;
+  const convId = getConvIdLocal(myId, peerId);
+
+  if (!forceRefresh) {
+    const cached = chatEnvCache.get(convId);
+    if (cached?.roomSalt && cached?.roomSecret) return cached;
+    const fromDb = await readChatEnvFromDb(convId);
+    if (fromDb?.roomSalt && fromDb?.roomSecret) return fromDb;
+  }
+
+  if (!token) return readChatEnvFromDb(convId);
+
+  const pendingKey = `${convId}:${forceRefresh ? 'refresh' : 'init'}`;
+  if (chatEnvPromises.has(pendingKey)) {
+    return chatEnvPromises.get(pendingKey);
+  }
+
+  const task = (async () => {
+    try {
+      const res = await axios.get(`${API_URL}/api/chat/env/${peerId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.data?.conversationId && res.data?.roomSalt && res.data?.roomSecret) {
+        await writeChatEnvToDb(res.data);
+        return res.data;
+      }
+      return null;
+    } catch {
+      return readChatEnvFromDb(convId);
+    } finally {
+      chatEnvPromises.delete(pendingKey);
+    }
+  })();
+
+  chatEnvPromises.set(pendingKey, task);
+  return task;
+};
+
+export const rotateChatEnvironment = async (
+  myId,
+  peerId,
+  token = localStorage.getItem('token')
+) => {
+  if (!myId || !peerId || !token) return null;
+  const convId = getConvIdLocal(myId, peerId);
+  const res = await axios.post(
+    `${API_URL}/api/chat/env/${peerId}/rotate`,
+    {},
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (res.data?.conversationId && res.data?.roomSalt && res.data?.roomSecret) {
+    clearConversationDerivedKeys(convId);
+    await writeChatEnvToDb(res.data);
+    return res.data;
+  }
+  return null;
+};
+
+const derivePerChatAesKey = async (convId, envEntry) => {
+  if (!hasWebCrypto() || !envEntry?.roomSalt || !envEntry?.roomSecret) return null;
+  const version = Number(envEntry.keyVersion || 1);
+  const fp8 = String(envEntry.envFingerprint || '').replace(/^ENV-/, '');
+  const cacheKey = `${convId}:v${version}:${fp8}`;
+  if (chatEnvKeyCache.has(cacheKey)) {
+    return chatEnvKeyCache.get(cacheKey);
+  }
+
+  const hkdfBase = await window.crypto.subtle.importKey(
+    'raw',
+    hexToBytes(envEntry.roomSecret),
+    'HKDF',
+    false,
+    ['deriveKey']
+  );
+  const aesKey = await window.crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: hexToBytes(envEntry.roomSalt),
+      info: utf8Encode(`LegalReach-ChatEnv-v3:${convId}:v${version}`)
+    },
+    hkdfBase,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+
+  chatEnvKeyCache.set(cacheKey, aesKey);
+  return aesKey;
+};
+
+export const encryptWithChatEnv = async (
+  myId,
+  peerId,
+  dataOrString,
+  token = localStorage.getItem('token')
+) => {
+  if (!hasWebCrypto() || !myId || !peerId) return null;
+  const env = await ensureChatEnvironment(myId, peerId, token);
+  if (!env?.roomSalt || !env?.roomSecret) return null;
+
+  const convId = env.conversationId || getConvIdLocal(myId, peerId);
+  const keyVersion = Number(env.keyVersion || 1);
+  const fp8 = String(env.envFingerprint || 'CHATENV1').replace(/^ENV-/, '');
+  const aesKey = await derivePerChatAesKey(convId, env);
+  if (!aesKey) return null;
+
+  const aadStr = `${convId}:v${keyVersion}:${fp8}`;
+  const plaintextStr = typeof dataOrString === 'string' ? dataOrString : JSON.stringify(dataOrString);
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const cipherBuf = await window.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: utf8Encode(aadStr) },
+    aesKey,
+    utf8Encode(plaintextStr)
+  );
+
+  return `${E2EE_V3_PREFIX}${keyVersion}:${fp8}:${toBase64Url(iv)}:${toBase64Url(cipherBuf)}`;
+};
+
+export const decryptWithChatEnv = async (
+  envelopeStr,
+  myId,
+  peerId,
+  token = localStorage.getItem('token')
+) => {
+  if (!envelopeStr || typeof envelopeStr !== 'string' || !envelopeStr.startsWith(E2EE_V3_PREFIX)) {
+    return null;
+  }
+  if (!hasWebCrypto() || !myId || !peerId) return null;
+
+  const parts = envelopeStr.slice(E2EE_V3_PREFIX.length).split(':');
+  if (parts.length !== 4) return null;
+  const [versionStr, fp8, ivB64, ctB64] = parts;
+  const targetVersion = Number(versionStr);
+  const convId = getConvIdLocal(myId, peerId);
+
+  const pickKeyEntry = (env) => {
+    if (!env) return null;
+    if (Number(env.keyVersion || 1) === targetVersion) return env;
+    if (Array.isArray(env.previousKeys)) {
+      return env.previousKeys.find((k) => Number(k.keyVersion) === targetVersion) || null;
+    }
+    return null;
+  };
+
+  let env = await ensureChatEnvironment(myId, peerId, token);
+  let keyEntry = pickKeyEntry(env);
+  if (!keyEntry) {
+    env = await ensureChatEnvironment(myId, peerId, token, { forceRefresh: true });
+    keyEntry = pickKeyEntry(env);
+  }
+  if (!keyEntry) return null;
+
+  try {
+    const aesKey = await derivePerChatAesKey(convId, keyEntry);
+    if (!aesKey) return null;
+    const aadStr = `${convId}:v${targetVersion}:${fp8}`;
+    const plainBuf = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64Url(ivB64), additionalData: utf8Encode(aadStr) },
+      aesKey,
+      fromBase64Url(ctB64)
+    );
+    return utf8Decode(plainBuf);
+  } catch {
+    return null;
+  }
+};
+
 // ---------------- High-level Chat Encryption / Decryption ----------------
 export const encryptChatPayload = async (
   myId,
@@ -488,6 +740,10 @@ export const encryptChatPayload = async (
   peerHintObj = null,
   token = localStorage.getItem('token')
 ) => {
+  const v3 = await encryptWithChatEnv(myId, peerId, payloadOrText, token);
+  if (v3) {
+    return { cipher: v3, version: 3 };
+  }
   const v2 = await encryptWithPeerIdentity(myId, peerId, payloadOrText, 'chat', peerHintObj, token);
   if (v2) {
     return { cipher: v2, version: 2 };
@@ -526,6 +782,19 @@ export const decryptChatPayload = async (
 ) => {
   if (!rawText) return { text: '', files: null, audio: null, decrypted: true };
   const str = String(rawText);
+
+  if (str.startsWith(E2EE_V3_PREFIX)) {
+    const plain = await decryptWithChatEnv(str, myId, peerId, token);
+    if (plain === null) {
+      return {
+        text: '[Encrypted with an isolated chat key]',
+        files: null,
+        audio: null,
+        decrypted: false
+      };
+    }
+    return { ...parseDecryptedChatEnvelope(plain), decrypted: true };
+  }
 
   if (str.startsWith(E2EE_V2_PREFIX)) {
     const plain = await decryptWithPeerIdentity(str, myId, peerId, 'chat', peerHintObj, token);
@@ -652,5 +921,8 @@ export const clearE2eeSessionCaches = () => {
   memoryIdentityStore.clear();
   peerKeyCache.clear();
   sharedChatKeyCache.clear();
+  chatEnvCache.clear();
+  chatEnvKeyCache.clear();
+  chatEnvPromises.clear();
   initPromises.clear();
 };

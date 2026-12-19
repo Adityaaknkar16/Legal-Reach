@@ -80,18 +80,6 @@
   gap: 10px;
 }
 
-.lra-widget-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 3px;
-  background: #8c1d1e;
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
 .lra-widget-title {
   margin: 0;
   font-family: var(--font-serif);

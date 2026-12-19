@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Mail, Menu, Phone, X } from 'lucide-react';
+import BrandCrest from '../common/BrandCrest';
 
 const NAV_LINKS = [
   { label: 'Home', to: '/' },
@@ -48,8 +49,11 @@ const Header = () => {
       <header className="lp-header">
         <div className="lp-header-inner">
           <Link to="/" className="lp-brand" aria-label="LegalReach home">
-            <span className="lp-brand-serif">LegalReach</span>
-            <span className="lp-brand-sub">Bar-Verified Counsel</span>
+            <BrandCrest size={42} className="lp-brand-crest" />
+            <span className="lp-brand-text">
+              <span className="lp-brand-serif">LegalReach</span>
+              <span className="lp-brand-sub">Bar-Verified Counsel</span>
+            </span>
           </Link>
 
           <div className="lp-header-right">

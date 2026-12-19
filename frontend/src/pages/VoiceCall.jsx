@@ -42,7 +42,7 @@ const VoiceCall = () => {
         padding: '24px',
         background: 'linear-gradient(180deg, #f6faf7 0%, #f4f7f5 100%)',
         color: '#0b0f0e',
-        fontFamily: "'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        fontFamily: 'var(--body-font)',
         textAlign: 'center',
         gap: '14px'
       }}

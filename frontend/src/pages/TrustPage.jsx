@@ -6,27 +6,27 @@ import EditorialLayout from '../components/landing/EditorialLayout';
 const CONTROLS = [
   {
     label: '01 · Advocate verification',
-    title: 'Bar Council and KYC document review',
-    desc: 'Registered lawyers provide their Bar Council enrollment number, State Bar Council, Aadhaar/PAN identifiers, and Sanad or Certificate of Practice documents for admin review before listing.'
+    title: 'Bar Council and document review',
+    desc: 'Every registered lawyer submits their Bar Council enrollment number, State Bar Council, ID details, and Sanad or Practice Certificate for verification before appearing in the directory.'
   },
   {
-    label: '02 · Access control',
-    title: 'JWT-secured accounts and private rooms',
-    desc: 'Client and advocate requests authenticate via signed JSON Web Tokens, with server-side participant checks on appointments, chat threads, files, and calls.'
+    label: '02 · Private access',
+    title: 'Protected accounts and private rooms',
+    desc: 'Signed-in participant checks confirm that only you and your selected advocate can view appointments, chat threads, shared documents, or consultation calls.'
   },
   {
     label: '03 · Conversation privacy',
-    title: 'Client-side chat encryption and P2P calls',
-    desc: 'Chat messages use browser WebCrypto ECDH P-256 + AES-256-GCM encryption, uploaded chat files encrypt client-side before transfer, and calls run peer-to-peer through WebRTC.'
+    title: 'Encrypted messages and direct calls',
+    desc: 'Messages and uploaded case files are encrypted on your device before delivery, and voice or video calls connect your browsers directly.'
   }
 ];
 
 const ARCHITECTURE_FACTS = [
-  'OTP registration verification and password resets hash one-time codes with HMAC-SHA256 before persistence',
-  'Database fields holding Aadhaar, PAN, Bar Council registration numbers, office addresses, and appointment notes use server-side AES-256-GCM encryption at rest',
-  'WebRTC voice and video calls encrypt signaling payloads with ECDH identity keys and use browser Insertable Streams frame encryption where supported',
-  'Admin document previews issue short-lived 15-minute scoped docTokens instead of exposing session JWTs in image or PDF URLs',
-  'Rate limiters protect authentication, OTP verification, Socket.IO messaging bursts, and contact submissions'
+  'One-time email verification codes confirm account ownership before sign-up or password resets',
+  'Sensitive identity fields such as Aadhaar, PAN, Bar Council registration numbers, office addresses, and appointment notes are encrypted before storage',
+  'Voice and video consultations connect directly between you and your advocate rather than being recorded on our servers',
+  'Verification documents inspected during lawyer onboarding open through short-lived temporary links rather than public URLs',
+  'Automatic request limits help prevent spam or repeated sign-in attempts across login, messaging, and support forms'
 ];
 
 const TrustPage = () => {
@@ -41,11 +41,11 @@ const TrustPage = () => {
             <span>Trust &amp; Privacy</span>
           </div>
           <h1 id="ep-trust-hero-title" className="ep-hero-title">
-            Security, verification, and privacy controls in the platform
+            Verification, privacy, and confidential care at every step
           </h1>
           <p className="ep-hero-sub">
-            Only safeguards implemented and verifiable in the LegalReach codebase are listed on
-            this page.
+            Clear, practical safeguards that keep your identity, case files, and conversations
+            private.
           </p>
           <div className="ep-hero-actions">
             <Link to="/privacy" className="lp-btn-burgundy">
@@ -82,13 +82,13 @@ const TrustPage = () => {
       <section className="ep-band" aria-labelledby="ep-impl-heading">
         <div className="lp-container-narrow ep-split">
           <div>
-            <span className="lp-kicker">Code-verified details</span>
+            <span className="lp-kicker">Everyday protection</span>
             <h2 id="ep-impl-heading" className="lp-section-title">
-              How requests, documents, and calls are guarded
+              How your messages, documents, and calls stay private
             </h2>
             <p className="lp-section-sub" style={{ marginBottom: '20px' }}>
-              Participant authorization ensures chat history, call signaling, and encryption keys
-              are accessible only to connected clients and advocates.
+              Strict access checks ensure only connected clients and advocates can open their
+              shared consultation messages, files, and calls.
             </p>
             <ul className="ep-check-list">
               {ARCHITECTURE_FACTS.map((fact) => (

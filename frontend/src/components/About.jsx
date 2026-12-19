@@ -6,18 +6,18 @@ import EditorialLayout from './landing/EditorialLayout';
 const PILLARS = [
   {
     icon: ShieldCheck,
-    title: 'Bar Verified',
-    desc: 'Admin-reviewed advocate credentials, Bar Council enrollment, and Practice Certificates before directory listing.'
+    title: 'Bar Council Checked',
+    desc: 'Every advocate submits their Bar Council enrollment details, Practice Certificate, and identity proof for review before their profile appears.'
   },
   {
     icon: Lock,
-    title: 'E2EE Privacy',
-    desc: 'Client-side ECDH P-256 and AES-256-GCM encryption for consultation messages, attachments, and voice notes.'
+    title: 'Private Consultations',
+    desc: 'Messages, voice notes, and shared case documents are protected between your device and your advocate so case details stay confidential.'
   },
   {
     icon: Video,
-    title: 'P2P WebRTC',
-    desc: 'Direct browser audio and video consultations with signaling key verification and session controls.'
+    title: 'Online Voice & Video',
+    desc: 'Speak with your advocate face-to-face or over voice directly in your browser with simple call controls and no extra apps to install.'
   }
 ];
 
@@ -36,8 +36,8 @@ const About = () => {
             Private, Direct Legal Access Built on Trust
           </h1>
           <p className="ep-hero-sub">
-            LegalReach connects citizens, founders, and families with Bar-verified advocates without
-            unverified listings or unencrypted messaging tools.
+            LegalReach connects individuals, families, and businesses with Bar-verified advocates in
+            one private, easy-to-use consultation space.
           </p>
           <div className="ep-hero-actions">
             <Link to="/find-lawyers" className="lp-btn-burgundy">
@@ -63,13 +63,13 @@ const About = () => {
             </div>
 
             <p style={{ fontSize: '14.5px', color: 'var(--lp-muted)', lineHeight: 1.7 }}>
-              Whether you are reviewing a commercial contract, preparing a property notice, or
-              discussing a family law matter, LegalReach ensures every advocate profile undergoes
-              administrator document inspection before opening for consultation requests.
+              Whether you are reviewing a commercial agreement, preparing a property notice, or
+              discussing a family matter, every advocate on LegalReach has their credentials and
+              supporting documents checked before accepting consultation requests.
             </p>
             <p style={{ fontSize: '14.5px', color: 'var(--lp-muted)', lineHeight: 1.7 }}>
-              Once connected, clients and advocates share documents and speak live in one organized
-              workspace across desktop and mobile browsers.
+              Once connected, you and your advocate can share documents, message privately, and
+              speak live on desktop or mobile.
             </p>
             <div className="ep-hero-actions" style={{ marginTop: '20px' }}>
               <Link to="/how-it-works" className="lp-btn-burgundy">

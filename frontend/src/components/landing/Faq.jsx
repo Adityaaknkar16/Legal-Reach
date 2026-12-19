@@ -6,31 +6,31 @@ import { useReveal } from './useReveal';
 const FAQS = [
   {
     q: 'How do I pick a lawyer?',
-    a: 'Filter the directory by legal specialization, city, and minimum years of experience. Open any profile to review Bar Council registration details and bio before requesting a slot.'
+    a: 'Filter the directory by legal specialization, city, and minimum years of experience. Open any profile to review Bar Council registration details and practice bio before requesting a slot.'
   },
   {
     q: 'How much does a consultation cost?',
-    a: '[Placeholder: Consultation fee filtering and upfront per-session pricing are not yet implemented in the platform. Confirm fee expectations directly with the advocate before proceeding.]'
+    a: 'Consultation fees depend on the advocate and the nature of your matter. Standard upfront pricing filters are not displayed yet, so please confirm consultation fees directly with the advocate before proceeding.'
   },
   {
     q: 'Is a video call private?',
-    a: 'Live voice and video consultations run peer-to-peer between your browser and your advocate over WebRTC, and call rooms check JWT authentication so only session participants can join.'
+    a: 'Yes. Only you and the advocate in your consultation can join your call room. Voice and video calls connect your browsers directly without being recorded on our servers.'
   },
   {
     q: 'Can I send documents?',
-    a: 'Yes. Inside your consultation thread you can attach PDF or image files up to 10 MB. Attachments and chat text are encrypted on your device with AES-256-GCM before upload.'
+    a: 'Yes. Inside your consultation thread you can attach PDF or image files up to 10 MB. Your files and messages are encrypted on your device before they are uploaded.'
   },
   {
     q: 'Does it work on my phone?',
-    a: 'Yes. LegalReach runs in mobile and desktop browsers and adapts layouts down to 375px phone screens with touch-sized controls.'
+    a: 'Yes. LegalReach runs on mobile and desktop browsers so you can browse profiles, book slots, message, and join calls directly from your phone.'
   },
   {
     q: 'Is this legal advice?',
-    a: 'LegalReach connects you with lawyers; it does not provide legal advice itself. Any legal guidance comes solely from the advocate you consult.'
+    a: 'LegalReach connects you with lawyers; it does not provide legal advice itself. Legal advice comes solely from the Bar-verified advocate you choose to consult.'
   },
   {
     q: 'How do lawyers get verified?',
-    a: 'Advocates register with their Bar Council enrollment number, State Bar Council, KYC details, and Sanad or Certificate of Practice PDFs. An administrator reviews and approves documents before the profile appears publicly.'
+    a: 'Advocates register with their Bar Council enrollment number, State Bar Council, ID details, and Sanad or Certificate of Practice documents. Every application is reviewed before the profile goes live.'
   }
 ];
 

@@ -35,19 +35,13 @@
   min-height: 44px;
 }
 
-.lr-foot-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 3px;
-  background: #8c1d1e;
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.lr-foot-wordmark {
   font-family: var(--font-serif);
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ffffff;
 }
 
 .lr-footer-tagline {
@@ -139,6 +133,37 @@
 
 .lr-footer-value-icon {
   color: #ffffff;
+}
+
+.lr-footer-utility-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.lr-footer-utility-link {
+  color: #b8b8b5;
+  text-decoration: none;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 150ms ease;
+}
+
+.lr-footer-utility-link:hover {
+  color: #ffffff;
+}
+
+.lr-footer-bottom-legal {
+  margin: 0;
+  padding: 12px 24px 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+  font-size: 12px;
+  color: #a8a8a5;
 }
 
 @media (min-width: 768px) {

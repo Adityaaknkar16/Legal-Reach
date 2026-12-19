@@ -74,6 +74,7 @@
 .lr-rail-logo {
   width: 44px;
   height: 44px;
+  padding: 0;
   border-radius: 50%;
   background: var(--lr-black);
   color: var(--lr-white);

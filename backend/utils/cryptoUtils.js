@@ -3,6 +3,7 @@ import crypto from 'crypto';
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
 const ENC_PREFIX = 'ENC:v1:';
+const ENC_V2_PREFIX = 'ENC:v2:';
 
 const getDataEncryptionKey = () => {
   const secret = process.env.DATA_ENCRYPTION_KEY || process.env.JWT_SECRET;
@@ -15,7 +16,7 @@ const getDataEncryptionKey = () => {
 export const encryptField = (value) => {
   if (value === null || value === undefined || value === '') return value;
   const str = String(value);
-  if (str.startsWith(ENC_PREFIX)) return str;
+  if (str.startsWith(ENC_PREFIX) || str.startsWith(ENC_V2_PREFIX)) return str;
 
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, getDataEncryptionKey(), iv);

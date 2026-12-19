@@ -36,17 +36,16 @@ const HowItWorks = () => {
 
           <div>
             <p>
-              Once connected, your consultation thread is protected by client-side AES-256-GCM
-              encryption so sensitive notices, agreements, and case PDFs remain private between you
-              and your counsel.
+              Once connected, your consultation thread uses device-to-device encryption so legal
+              notices, agreements, and case documents stay private between you and your advocate.
             </p>
             <p>
-              Join scheduled consultations right in your browser over peer-to-peer WebRTC audio and
-              video with live camera controls and call logs.
+              Join scheduled consultations right in your browser over live voice and video calls
+              with simple mute, camera, and call history controls.
             </p>
             <p>
               <Link to="/how-it-works" className="lp-practice-text-link" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                <span>Read step-by-step workflow</span>
+                <span>See how consultations work</span>
                 <ArrowRight size={13} aria-hidden="true" />
               </Link>
               {' · '}

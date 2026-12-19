@@ -16,6 +16,8 @@ import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
 import { requestNotificationPermission } from '../utils/browserNotifications';
 import { ensureE2eeIdentity } from '../utils/cryptoUtils';
+import StairsLoader from '../components/common/StairsLoader';
+import BrandCrest from '../components/common/BrandCrest';
 import '../styles/AuthTheme.css';
 
 const Login = () => {
@@ -62,7 +64,10 @@ const Login = () => {
       <div className="lr-auth-split-card">
         <aside className="lr-auth-aside">
           <div>
-            <span className="lr-auth-brand-pill">LegalReach Workspace</span>
+            <span className="lr-auth-brand-pill">
+              <BrandCrest size={20} fallback="scale" />
+              <span>LegalReach Workspace</span>
+            </span>
             <h2>Welcome back to private counsel.</h2>
             <p>
               Sign in to access your encrypted messages, booked consultation slots, and verified
@@ -80,7 +85,7 @@ const Login = () => {
                 <span className="lr-auth-feat-icon">
                   <Video size={15} />
                 </span>
-                <span>Direct peer-to-peer WebRTC calls</span>
+                <span>Private voice &amp; video consultations</span>
               </div>
               <div className="lr-auth-feat-item">
                 <span className="lr-auth-feat-icon">
@@ -98,13 +103,13 @@ const Login = () => {
           </div>
 
           <div className="lr-auth-aside-foot">
-            Protected by JWT authentication and client-side message encryption.
+            Your sign-in session and private consultation messages stay protected.
           </div>
         </aside>
 
         <section className="lr-auth-main" aria-label="Sign in form">
-          <h1 className="lr-auth-heading">Sign In</h1>
-          <p className="lr-auth-sub">Enter your LegalReach credentials to continue.</p>
+          <h1 className="lr-auth-heading">Welcome back to Legal-Reach</h1>
+          <p className="lr-auth-sub">Sign in to access your consultations, messages, and case vault.</p>
 
           {error && (
             <div className="lr-auth-alert is-error" role="alert">
@@ -160,9 +165,12 @@ const Login = () => {
               </Link>
             </div>
 
-            <button type="submit" disabled={loading} className="lr-auth-submit">
-              <span>{loading ? 'Signing in...' : 'Sign In'}</span>
-              {!loading && <ArrowRight size={16} />}
+            <button type="submit" disabled={loading} className="btn fx-97 is-solid is-block">
+              <span className="btn-label">
+                {loading && <StairsLoader size="xs" decorative />}
+                <span>{loading ? 'Signing in...' : 'Sign In'}</span>
+                {!loading && <ArrowRight size={16} />}
+              </span>
             </button>
           </form>
 

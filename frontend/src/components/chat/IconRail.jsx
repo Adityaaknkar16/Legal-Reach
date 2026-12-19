@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Scale,
   Home,
   Plus,
   Inbox,
@@ -10,6 +9,7 @@ import {
   FileText,
   Settings
 } from 'lucide-react';
+import BrandCrest from '../common/BrandCrest';
 
 /**
  * Vertical icon navigation rail (desktop) and compact bottom bar (mobile).
@@ -81,7 +81,7 @@ const IconRail = ({ activeTab = 'messages', user, onNavigate, mobile = false }) 
         aria-label="LegalReach Home"
         title="LegalReach"
       >
-        <Scale size={20} />
+        <BrandCrest size={44} fallback="scale" />
       </button>
 
       <div className="lr-rail-group">

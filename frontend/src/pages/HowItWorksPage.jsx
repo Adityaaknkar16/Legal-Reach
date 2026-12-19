@@ -6,42 +6,42 @@ import EditorialLayout from '../components/landing/EditorialLayout';
 const STEPS = [
   {
     num: '01',
-    title: 'Filter verified advocates',
-    body: 'Narrow the public directory by legal specialization, city, name, or years of practice. Profiles appear only after administrator approval.',
-    meta: 'Public Directory · /find-lawyers'
+    title: 'Find verified advocates',
+    body: 'Filter the directory by legal specialization, city, name, or years of practice. Profiles appear only after document verification.',
+    meta: 'Step 1 · Search Directory'
   },
   {
     num: '02',
     title: 'Review credentials',
     body: 'Inspect the advocate’s State Bar Council, Bar Council registration details, enrollment year, practice bio, and chamber address before reaching out.',
-    meta: 'Advocate Profile · /lawyer/:id'
+    meta: 'Step 2 · Advocate Profile'
   },
   {
     num: '03',
     title: 'Connect or book a slot',
-    body: 'Send a connection request or pick a consultation date and mode (video, voice, or in-person). Booked slots lock automatically to prevent double scheduling.',
-    meta: 'Calendar Invite (.ics) Included'
+    body: 'Send a connection request or pick a consultation date and mode (video, voice, or in-person). Booked slots lock automatically to prevent double booking.',
+    meta: 'Step 3 · Calendar Invite Included'
   },
   {
     num: '04',
     title: 'Consult in private',
-    body: 'Discuss your matter inside an encrypted consultation thread, upload PDFs or images up to 10 MB, and start browser audio or video calls directly.',
-    meta: 'ECDH P-256 + WebRTC'
+    body: 'Discuss your matter inside a private consultation thread, share documents or photos up to 10 MB, and start voice or video calls directly in your browser.',
+    meta: 'Step 4 · Private Chat & Video'
   }
 ];
 
 const CLIENT_WORKFLOW = [
-  'Register with an OTP-verified client email account',
-  'Search the directory with URL-synced filters and sorting',
-  'Download an .ics calendar reminder immediately upon booking',
-  'Upload contracts, notices, or ID proofs to your Case Documents Vault'
+  'Create an account confirmed by a one-time email verification code',
+  'Search advocates easily by specialization, city, name, and experience',
+  'Download a calendar reminder immediately after booking your slot',
+  'Keep contracts, notices, and ID proofs organized in your Case Documents space'
 ];
 
 const LAWYER_WORKFLOW = [
-  'Apply with Bar Council registration, KYC details, and Sanad / COP documents',
-  'Receive email confirmation once an administrator approves your application',
-  'Accept, decline, or manage client consultation requests with Undo support',
-  'Host browser-based audio or video hearings without sharing personal phone numbers'
+  'Apply with Bar Council registration, ID details, and Sanad or Certificate of Practice',
+  'Receive an email confirmation once your credentials are verified',
+  'Accept, decline, or manage client consultation requests from one clear queue',
+  'Host private browser voice or video consultations without sharing personal phone numbers'
 ];
 
 const HowItWorksPage = () => {
@@ -147,7 +147,7 @@ const HowItWorksPage = () => {
               Browse directory
             </Link>
             <Link to="/trust" className="ep-btn-outline-light">
-              View trust &amp; encryption controls
+              Read how privacy works
             </Link>
           </div>
         </div>

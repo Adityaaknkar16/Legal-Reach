@@ -487,6 +487,62 @@
   line-height: 1.45;
 }
 
+.lr-cred-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: #f9eeee;
+  border: 1px solid #edd5d5;
+  color: #8c1d1e;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.lr-cred-badge-pill.is-steel {
+  background: #f3f4f6;
+  border-color: #d6d9de;
+  color: #363a40;
+}
+
+.lr-admin-reviewed-note {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #166534;
+  background: #eefaf1;
+  border: 1px solid #cdebd5;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.lr-availability-label {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #8c1d1e;
+}
+
+.lr-booking-notes-input {
+  width: 100%;
+  background: var(--lr-mint-soft);
+  border: 1px solid var(--lr-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--lr-black);
+  resize: vertical;
+  outline: none;
+}
+
+.lr-booking-notes-input:focus {
+  background: var(--lr-surface);
+  border-color: #8c1d1e;
+}
+
 .lr-not-found-card {
   max-width: 480px;
   margin: 60px auto;

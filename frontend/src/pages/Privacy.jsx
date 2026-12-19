@@ -33,9 +33,9 @@ const Privacy = () => (
 
         <h2>How messages and calls are protected</h2>
         <p>
-          Chat messages and uploaded chat attachments encrypt in your browser with ECDH P-256 and
-          AES-256-GCM before leaving your device. Live voice and video consultations run peer-to-peer
-          over WebRTC rather than being recorded on our servers.
+          Chat messages and uploaded case files are encrypted on your device before leaving your
+          browser. Live voice and video consultations connect you directly with your advocate
+          rather than being recorded on our servers.
         </p>
 
         <h2>How we use data</h2>

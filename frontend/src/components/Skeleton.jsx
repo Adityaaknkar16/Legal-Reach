@@ -1,5 +1,8 @@
 import React from 'react';
+import StairsLoader from './common/StairsLoader';
 import './Skeleton.css';
+
+export { StairsLoader };
 
 export const SkeletonBox = ({
   width = '100%',
@@ -56,6 +59,9 @@ export const LawyerCardSkeleton = ({ count = 6 }) => (
 export const ServiceSkeleton = () => (
   <div className="service-wrapper" aria-busy="true" aria-label="Loading services">
     <div className="service-container">
+      <div className="lr-loading-banner">
+        <StairsLoader size="md" color="#8c1d1e" label="Loading LegalReach workspace..." />
+      </div>
       <SkeletonBox width="200px" height="28px" style={{ marginBottom: '24px' }} />
       <SkeletonBox width="160px" height="20px" style={{ marginBottom: '16px' }} />
       <div className="card-list">
@@ -74,6 +80,9 @@ export const ServiceSkeleton = () => (
 
 export const LawyerDetailsSkeleton = () => (
   <div className="details-container" aria-busy="true" aria-label="Loading lawyer profile">
+    <div className="lr-loading-banner">
+      <StairsLoader size="md" color="#8c1d1e" label="Loading advocate profile & availability..." />
+    </div>
     <div className="lr-skeleton-card" style={{ marginBottom: '24px', padding: '28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
         <div className="lr-skeleton-row">
@@ -116,30 +125,38 @@ export const LawyerDetailsSkeleton = () => (
 );
 
 export const DashboardCardsSkeleton = ({ count = 3 }) => (
-  <div className="appointments-grid" aria-busy="true" aria-label="Loading dashboard data">
-    {Array.from({ length: count }).map((_, idx) => (
-      <div key={idx} className="lr-skeleton-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <SkeletonBox width="55%" height="20px" />
-          <SkeletonBox width="85px" height="24px" borderRadius="20px" />
+  <div aria-busy="true" aria-label="Loading dashboard data">
+    <div className="lr-loading-banner">
+      <StairsLoader size="md" color="#8c1d1e" label="Loading consultations..." />
+    </div>
+    <div className="appointments-grid">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div key={idx} className="lr-skeleton-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <SkeletonBox width="55%" height="20px" />
+            <SkeletonBox width="85px" height="24px" borderRadius="20px" />
+          </div>
+          <SkeletonBox width="42%" height="14px" />
+          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <SkeletonBox width="70%" height="13px" />
+            <SkeletonBox width="55%" height="13px" />
+            <SkeletonBox width="80%" height="13px" />
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+            <SkeletonBox width="140px" height="36px" borderRadius="8px" />
+            <SkeletonBox width="80px" height="36px" borderRadius="8px" />
+          </div>
         </div>
-        <SkeletonBox width="42%" height="14px" />
-        <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <SkeletonBox width="70%" height="13px" />
-          <SkeletonBox width="55%" height="13px" />
-          <SkeletonBox width="80%" height="13px" />
-        </div>
-        <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-          <SkeletonBox width="140px" height="36px" borderRadius="8px" />
-          <SkeletonBox width="80px" height="36px" borderRadius="8px" />
-        </div>
-      </div>
-    ))}
+      ))}
+    </div>
   </div>
 );
 
 export const LawyerDashboardSkeleton = () => (
   <div className="dashboard-container" aria-busy="true" aria-label="Loading lawyer dashboard">
+    <div className="lr-loading-banner">
+      <StairsLoader size="md" color="#8c1d1e" label="Loading chamber dashboard..." />
+    </div>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '28px', flexWrap: 'wrap', gap: '16px' }}>
       <div className="lr-skeleton-stack">
         <SkeletonBox width="260px" height="32px" />
@@ -172,6 +189,9 @@ export const LawyerDashboardSkeleton = () => (
 
 export const AdminApplicationsSkeleton = ({ count = 3 }) => (
   <div className="lawyer-list" aria-busy="true" aria-label="Loading applications">
+    <div className="lr-loading-banner" style={{ marginBottom: '4px' }}>
+      <StairsLoader size="md" color="#8c1d1e" label="Loading advocate applications..." />
+    </div>
     {Array.from({ length: count }).map((_, idx) => (
       <div key={idx} className="lr-skeleton-admin-card">
         <div className="lr-skeleton-stack" style={{ maxWidth: '480px' }}>
@@ -195,6 +215,9 @@ export const AdminApplicationsSkeleton = ({ count = 3 }) => (
 export const EditProfileSkeleton = () => (
   <div className="edit-profile-container" aria-busy="true" aria-label="Loading profile">
     <div className="edit-profile-card">
+      <div className="lr-loading-banner">
+        <StairsLoader size="md" color="#8c1d1e" label="Loading profile settings..." />
+      </div>
       <SkeletonBox width="140px" height="16px" style={{ marginBottom: '20px' }} />
       <SkeletonBox width="180px" height="28px" style={{ marginBottom: '8px' }} />
       <SkeletonBox width="320px" height="15px" style={{ marginBottom: '28px' }} />
@@ -221,32 +244,40 @@ export const EditProfileSkeleton = () => (
 );
 
 export const VaultSkeleton = ({ count = 6 }) => (
-  <div className="lr-skeleton-grid" aria-busy="true" aria-label="Loading documents">
-    {Array.from({ length: count }).map((_, idx) => (
-      <div key={idx} className="lr-skeleton-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <SkeletonBox width="85px" height="22px" borderRadius="12px" />
-          <SkeletonBox width="60px" height="18px" borderRadius="10px" />
-        </div>
-        <div className="lr-skeleton-row">
-          <SkeletonBox width="32px" height="36px" borderRadius="6px" />
-          <div className="lr-skeleton-stack">
-            <SkeletonBox width="78%" height="16px" />
-            <SkeletonBox width="55%" height="12px" />
+  <div aria-busy="true" aria-label="Loading documents">
+    <div className="lr-loading-banner">
+      <StairsLoader size="md" color="#8c1d1e" label="Loading encrypted case vault..." />
+    </div>
+    <div className="lr-skeleton-grid">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div key={idx} className="lr-skeleton-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <SkeletonBox width="85px" height="22px" borderRadius="12px" />
+            <SkeletonBox width="60px" height="18px" borderRadius="10px" />
+          </div>
+          <div className="lr-skeleton-row">
+            <SkeletonBox width="32px" height="36px" borderRadius="6px" />
+            <div className="lr-skeleton-stack">
+              <SkeletonBox width="78%" height="16px" />
+              <SkeletonBox width="55%" height="12px" />
+            </div>
+          </div>
+          <SkeletonText lines={2} widths={['90%', '65%']} />
+          <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+            <SkeletonBox width="100%" height="36px" borderRadius="8px" />
+            <SkeletonBox width="40px" height="36px" borderRadius="8px" />
           </div>
         </div>
-        <SkeletonText lines={2} widths={['90%', '65%']} />
-        <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-          <SkeletonBox width="100%" height="36px" borderRadius="8px" />
-          <SkeletonBox width="40px" height="36px" borderRadius="8px" />
-        </div>
-      </div>
-    ))}
+      ))}
+    </div>
   </div>
 );
 
 export const CallHistorySkeleton = ({ count = 4 }) => (
   <div className="lr-skeleton-stack" style={{ gap: '14px' }} aria-busy="true" aria-label="Loading call history">
+    <div className="lr-loading-banner" style={{ marginBottom: 0 }}>
+      <StairsLoader size="md" color="#8c1d1e" label="Loading call logs..." />
+    </div>
     {Array.from({ length: count }).map((_, idx) => (
       <div key={idx} className="lr-skeleton-admin-card" style={{ padding: '18px' }}>
         <div className="lr-skeleton-row" style={{ flex: 1 }}>
@@ -267,6 +298,9 @@ export const CallHistorySkeleton = ({ count = 4 }) => (
 
 export const ChatHistorySkeleton = ({ count = 5 }) => (
   <div className="lr-skeleton-chat" aria-busy="true" aria-label="Loading messages">
+    <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0 4px' }}>
+      <StairsLoader size="sm" color="#8c1d1e" label="Decrypting conversation..." />
+    </div>
     {Array.from({ length: count }).map((_, idx) => {
       const isMine = idx % 2 === 1;
       const bubbleWidth = idx % 3 === 0 ? '58%' : isMine ? '44%' : '50%';

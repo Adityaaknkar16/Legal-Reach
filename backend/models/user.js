@@ -49,6 +49,8 @@ const userSchema = new mongoose.Schema({
       delete ret.otpExpires;
       delete ret.otpAttempts;
       delete ret.otpLastSentAt;
+      delete ret.aadhaarNumber;
+      delete ret.panNumber;
       delete ret.__v;
       return ret;
     }

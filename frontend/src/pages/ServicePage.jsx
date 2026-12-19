@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Phone,
   Video,
@@ -22,7 +22,9 @@ import {
   Inbox,
   Check,
   Users,
-  Briefcase
+  Briefcase,
+  ArrowRight,
+  BookOpen
 } from 'lucide-react';
 import { API_URL } from '../config/env';
 import { initSocket } from '../utils/socket';
@@ -32,13 +34,95 @@ import {
   decryptMessage,
   encryptChatPayload,
   encryptFileForE2EE,
+  ensureChatEnvironment,
   ensureE2eeIdentity,
   generateRoomKey,
   parseDecryptedChatEnvelope
 } from '../utils/cryptoUtils';
 import { useCall } from '../context/useCall';
-import { ServiceSkeleton, ChatHistorySkeleton } from '../components/Skeleton';
+import { ServiceSkeleton, ChatHistorySkeleton, StairsLoader } from '../components/Skeleton';
 import './ServicePage.css';
+
+const PRACTICE_GUIDES = [
+  {
+    name: 'Family Law',
+    query: 'Family Law',
+    summary:
+      'Confidential advice and structured representation for marriage dissolution, child custody, maintenance claims, and mediated settlements.',
+    matters: [
+      'Initial case consultation and assessment of matrimonial rights under applicable personal laws',
+      'Drafting and review of mutual consent divorce petitions, settlement deeds, and parenting plans',
+      'Dispute resolution, mediation support, and maintenance or alimony claim preparation',
+      'Court representation for custody, visitation, and domestic protection applications'
+    ]
+  },
+  {
+    name: 'Criminal Defense',
+    query: 'Criminal Defense',
+    summary:
+      'Timely criminal defense consultation covering bail petitions, FIR strategy, police station procedure, and court appearances.',
+    matters: [
+      'Urgent legal consultation on FIR contents, arrest safeguards, and police inquiry notices',
+      'Drafting anticipatory bail, regular bail, and FIR quashing petitions',
+      'Dispute strategy and defense preparation for Cheque Bounce (Section 138 NI Act) & criminal complaints',
+      'Magistrate, Sessions Court, and High Court criminal defense representation'
+    ]
+  },
+  {
+    name: 'Corporate Law',
+    query: 'Corporate Law',
+    summary:
+      'Practical commercial advisory for founders, companies, and boards covering agreements, governance, and contractual disputes.',
+    matters: [
+      'Consultation on company structuring, founder equity terms, and regulatory compliance',
+      'Drafting and redlining NDAs, MSAs, vendor contracts, and shareholder agreements',
+      'Commercial breach notices, arbitration clauses, and negotiated dispute settlement',
+      'Pre-litigation corporate advisory and statutory compliance documentation'
+    ]
+  },
+  {
+    name: 'Property Law',
+    query: 'Property Law',
+    summary:
+      'Clear property title checks, developer delay remedies, tenancy notices, and real estate dispute guidance.',
+    matters: [
+      'Consultation on property title defects, encumbrance records, and builder delay rights',
+      'Drafting sale agreements, lease deeds, eviction replies, and RERA demand notices',
+      'Landlord-tenant security deposit disputes, possession claims, and mediation',
+      'Representation before RERA authorities and civil property forums'
+    ]
+  },
+  {
+    name: 'Civil Litigation',
+    query: 'Civil Litigation',
+    summary:
+      'Structured legal remedies for breach of contract, money recovery, injunctions, and personal civil claims.',
+    matters: [
+      'Case merit evaluation and limitation period assessment before filing suit',
+      'Drafting formal legal notices, replies, plaints, and written statements',
+      'Recovery suits, temporary injunction requests, and negotiated commercial settlements',
+      'Civil court representation across trial and appellate stages'
+    ]
+  },
+  {
+    name: 'Labor & Employment',
+    query: 'Labor & Employment Law',
+    summary:
+      'Guidance for employees and employers on employment terms, unpaid dues, termination disputes, and workplace policies.',
+    matters: [
+      'Consultation on wrongful termination, notice period disputes, and non-compete enforceability',
+      'Drafting employment contracts, severance settlements, and demand notices for unpaid wages',
+      'Workplace grievance escalation, POSH compliance, and provident fund or gratuity claims',
+      'Representation before labor commissioners and industrial tribunals'
+    ]
+  }
+];
+
+const PREPARE_CHECKLIST = [
+  'A short timeline of events',
+  'Any notices, contracts, emails, or screenshots uploaded to your Case Documents Vault',
+  'Your top 3 questions or desired outcome'
+];
 
 const getStoredUser = () => {
   try {
@@ -89,12 +173,27 @@ const ServicePage = () => {
   const [decryptedMediaUrls, setDecryptedMediaUrls] = useState({});
   const decryptedMapRef = useRef({});
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { startCall: startWebRtcCall } = useCall();
+
+  const initialAreaParam = searchParams.get('area') || searchParams.get('specialization') || '';
+  const initialGuideIndex = PRACTICE_GUIDES.findIndex(
+    (g) =>
+      g.name.toLowerCase() === initialAreaParam.toLowerCase() ||
+      g.query.toLowerCase() === initialAreaParam.toLowerCase()
+  );
+  const [selectedGuideName, setSelectedGuideName] = useState(
+    initialGuideIndex >= 0 ? PRACTICE_GUIDES[initialGuideIndex].name : PRACTICE_GUIDES[0].name
+  );
+
+  const selectedGuide =
+    PRACTICE_GUIDES.find((g) => g.name === selectedGuideName) || PRACTICE_GUIDES[0];
 
   const user = useMemo(() => getStoredUser(), []);
   const currentUserId = user?._id || '';
   const userRole = user?.role || '';
   const isLawyer = userRole === 'lawyer';
+  const hasSession = Boolean(localStorage.getItem('token') && currentUserId);
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -102,13 +201,14 @@ const ServicePage = () => {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (!token || !currentUserId) {
-      navigate('/login');
-      return;
-    }
-
     const fetchData = async () => {
       try {
+        if (!token || !currentUserId) {
+          const lawyerRes = await axios.get(`${API_URL}/api/auth/lawyers`);
+          setLawyers(Array.isArray(lawyerRes.data) ? lawyerRes.data : []);
+          return;
+        }
+
         const authConfig = { headers: { Authorization: `Bearer ${token}` } };
         const [lawyerRes, chatRes, pendingRes] = await Promise.all([
           axios.get(`${API_URL}/api/auth/lawyers`),
@@ -125,7 +225,8 @@ const ServicePage = () => {
         if (error.response?.status === 401 || error.response?.status === 403) {
           localStorage.removeItem('token');
           localStorage.removeItem('user');
-          navigate('/login');
+          setActiveChats([]);
+          setPendingRequests([]);
           return;
         }
         setStatusMessage({
@@ -138,7 +239,7 @@ const ServicePage = () => {
     };
 
     fetchData();
-  }, [navigate, currentUserId, userRole]);
+  }, [currentUserId, userRole]);
 
   const activeChatId = selectedChat?._id || '';
 
@@ -146,6 +247,9 @@ const ServicePage = () => {
     if (activeChatId && currentUserId) {
       const token = localStorage.getItem('token');
       const socket = initSocket(token);
+      if (token) {
+        ensureChatEnvironment(currentUserId, activeChatId, token, { forceRefresh: true }).catch(() => {});
+      }
 
       fetch(`${API_URL}/api/chat/history/${activeChatId}`, {
         headers: {
@@ -205,7 +309,12 @@ const ServicePage = () => {
     chatMessages.forEach((msg) => {
       if (msg?.type === 'call') return;
       const raw = msg?.message || '';
-      if (typeof raw === 'string' && raw.startsWith('E2EE:v2:') && !decryptedMapRef.current[raw] && !seen.has(raw)) {
+      if (
+        typeof raw === 'string' &&
+        (raw.startsWith('E2EE:v3:') || raw.startsWith('E2EE:v2:')) &&
+        !decryptedMapRef.current[raw] &&
+        !seen.has(raw)
+      ) {
         seen.add(raw);
         pending.push(raw);
       }
@@ -243,7 +352,7 @@ const ServicePage = () => {
       return { text: raw, file: null };
     }
     let parsed;
-    if (typeof raw === 'string' && raw.startsWith('E2EE:v2:')) {
+    if (typeof raw === 'string' && (raw.startsWith('E2EE:v3:') || raw.startsWith('E2EE:v2:'))) {
       parsed = decryptedMap[raw] || decryptedMapRef.current[raw] || { text: 'Decrypting message...', files: null };
     } else if (typeof raw === 'string' && raw.startsWith('E2EE:v1:')) {
       parsed = parseDecryptedChatEnvelope(decryptMessage(raw, generateRoomKey(user?._id, selectedChat?._id)));
@@ -644,7 +753,89 @@ const ServicePage = () => {
             </div>
           )}
 
-          {isLawyer && (
+          <section className="lr-service-detail-template" aria-labelledby="practice-overview-heading">
+            <div className="lr-service-guide-tabs" role="tablist" aria-label="Select practice area guide">
+              {PRACTICE_GUIDES.map((guide) => {
+                const active = guide.name === selectedGuide.name;
+                return (
+                  <button
+                    key={guide.name}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`lr-service-guide-tab ${active ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setSelectedGuideName(guide.name);
+                      setSearchParams({ area: guide.name }, { replace: true });
+                    }}
+                  >
+                    {guide.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lr-service-detail-grid">
+              <div className="lr-service-detail-main">
+                <div className="lr-service-detail-card">
+                  <span className="lr-service-detail-kicker">{selectedGuide.name} Overview</span>
+                  <h2 id="practice-overview-heading" className="lr-service-detail-title">
+                    Clear legal guidance when it matters most.
+                  </h2>
+                  <p className="lr-service-detail-lead">{selectedGuide.summary}</p>
+                </div>
+
+                <div className="lr-service-detail-card">
+                  <h3>Common Matters Covered</h3>
+                  <ul className="lr-service-detail-list">
+                    {selectedGuide.matters.map((matter) => (
+                      <li key={matter}>
+                        <Check size={15} aria-hidden="true" className="lr-service-check" />
+                        <span>{matter}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="lr-service-detail-card">
+                  <h3>What to Prepare Before Your Call</h3>
+                  <ul className="lr-service-detail-list">
+                    {PREPARE_CHECKLIST.map((item) => (
+                      <li key={item}>
+                        <FileText size={15} aria-hidden="true" className="lr-service-check" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <aside className="lr-service-sticky-card" aria-label={`Help with ${selectedGuide.name}`}>
+                <span className="lr-service-detail-kicker is-light">Next Step</span>
+                <h3>Need help with {selectedGuide.name}?</h3>
+                <p>
+                  Browse verified lawyers specializing in this field or start with the AI Assistant.
+                </p>
+                <div className="lr-service-sticky-actions">
+                  <Link
+                    to={`/find-lawyers?specialization=${encodeURIComponent(selectedGuide.query)}`}
+                    className="btn fx-97 is-burgundy is-block is-sm"
+                  >
+                    <span className="btn-label">
+                      Browse Verified Lawyers <ArrowRight size={14} />
+                    </span>
+                  </Link>
+                  <Link to="/assistant" className="btn fx-97 is-light is-block is-sm">
+                    <span className="btn-label">
+                      <BookOpen size={14} /> Start with AI Assistant
+                    </span>
+                  </Link>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          {hasSession && isLawyer && (
             <section className="lr-service-section" aria-labelledby="pending-requests-heading">
               <h2 id="pending-requests-heading" className="lr-service-section-title">
                 <Inbox size={19} color="#166534" /> Incoming Client Requests (
@@ -704,7 +895,7 @@ const ServicePage = () => {
             </section>
           )}
 
-          {(filteredActiveChats.length > 0 || isLawyer) && (
+          {hasSession && (filteredActiveChats.length > 0 || isLawyer) && (
             <section className="lr-service-section" aria-labelledby="active-chats-heading">
               <h2 id="active-chats-heading" className="lr-service-section-title">
                 {isLawyer ? (
@@ -945,7 +1136,7 @@ const ServicePage = () => {
                                 />
                               </a>
                             ) : attachMime.startsWith('image/') ? (
-                              <span style={{ fontSize: '12px', opacity: 0.85 }}>Decrypting image...</span>
+                              <StairsLoader size="xs" label="Decrypting image..." />
                             ) : (
                               <a
                                 href={attachDisplayUrl || '#'}

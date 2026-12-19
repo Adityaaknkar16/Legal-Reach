@@ -5,6 +5,7 @@ import { ArrowUpRight, HelpCircle, Menu, Search, X } from 'lucide-react';
 import { disconnectSocket } from '../utils/socket';
 import { resetChatState } from '../store/chatSlice';
 import { clearE2eeSessionCaches } from '../utils/cryptoUtils';
+import BrandCrest from './common/BrandCrest';
 import './Navbar.css';
 
 const getStoredUser = () => {
@@ -72,9 +73,7 @@ const Navbar = () => {
     <header className={`lr-nav ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="lr-nav-inner">
         <Link to="/" className="lr-nav-brand" aria-label="LegalReach home">
-          <span className="lr-nav-mark" aria-hidden="true">
-            LR
-          </span>
+          <BrandCrest size={38} className="lr-nav-crest" />
           <span className="lr-nav-wordmark">LegalReach</span>
         </Link>
 
@@ -120,18 +119,20 @@ const Navbar = () => {
                 )}
                 <span className="lr-nav-account-name">{user.name}</span>
               </Link>
-              <button type="button" onClick={handleLogout} className="lr-nav-btn is-ghost">
-                Sign out
+              <button type="button" onClick={handleLogout} className="btn fx-97 is-ink is-sm">
+                <span className="btn-label">Sign out</span>
               </button>
             </>
           ) : (
             <>
-              <Link to="/login" className="lr-nav-btn is-ghost">
-                Sign in
+              <Link to="/login" className="btn fx-97 is-ink is-sm">
+                <span className="btn-label">Sign in</span>
               </Link>
-              <Link to="/signup" className="lr-nav-btn is-solid">
-                Get started
-                <ArrowUpRight size={15} />
+              <Link to="/signup" className="btn fx-97 is-solid is-sm">
+                <span className="btn-label">
+                  Get started
+                  <ArrowUpRight size={15} />
+                </span>
               </Link>
             </>
           )}
@@ -162,16 +163,16 @@ const Navbar = () => {
         ))}
         <div className="lr-nav-drawer-actions">
           {token && user ? (
-            <button type="button" onClick={handleLogout} className="lr-nav-btn is-solid">
-              Sign out
+            <button type="button" onClick={handleLogout} className="btn fx-97 is-solid is-block is-sm">
+              <span className="btn-label">Sign out</span>
             </button>
           ) : (
             <>
-              <Link to="/login" className="lr-nav-btn is-ghost">
-                Sign in
+              <Link to="/login" className="btn fx-97 is-ink is-block is-sm" onClick={() => setMenuOpen(false)}>
+                <span className="btn-label">Sign in</span>
               </Link>
-              <Link to="/signup" className="lr-nav-btn is-solid">
-                Get started
+              <Link to="/signup" className="btn fx-97 is-solid is-block is-sm" onClick={() => setMenuOpen(false)}>
+                <span className="btn-label">Get started</span>
               </Link>
             </>
           )}

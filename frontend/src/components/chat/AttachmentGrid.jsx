@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileText, Download, Lock, X } from 'lucide-react';
+import { FileText, Download, X } from 'lucide-react';
+import StairsLoader from '../common/StairsLoader';
 import { decryptFileFromE2EE } from '../../utils/cryptoUtils';
 
 /**
@@ -102,9 +103,8 @@ const AttachmentGrid = ({ caption = 'Here are the documents:', attachments = [] 
               {isImg && tileUrl ? (
                 <img src={tileUrl} alt={item.name || 'Attachment'} />
               ) : isImg ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '6px' }}>
-                  <Lock size={18} />
-                  <span style={{ fontSize: '10px' }}>Decrypting...</span>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '6px' }}>
+                  <StairsLoader size="sm" direction="column" color="var(--lr-green, #8c1d1e)" label="Decrypting..." />
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '6px' }}>

@@ -6,15 +6,15 @@ import EditorialLayout from '../components/landing/EditorialLayout';
 const ADVOCATE_BENEFITS = [
   {
     title: 'Verified Bar Council profile',
-    body: 'Display your Bar Council registration number, State Bar Council, enrollment year, specialization, office address, and bio after Admin review.'
+    body: 'Display your Bar Council registration number, State Bar Council, enrollment year, specialization, office address, and bio once your documents are approved.'
   },
   {
-    title: 'Structured request & calendar triage',
-    body: 'Accept or decline incoming client connection requests with 5-second Undo protection, and confirm or cancel booked video, voice, or in-person slots.'
+    title: 'Clear request & schedule view',
+    body: 'Accept or decline incoming client connection requests with an undo option, and confirm or cancel booked video, voice, or in-person slots.'
   },
   {
     title: 'Private virtual chambers',
-    body: 'Conduct peer-to-peer WebRTC voice and video hearings inside the browser and manage shared client PDFs in the Case Documents Vault.'
+    body: 'Conduct live browser voice and video consultations and keep shared client documents organized inside one dedicated Case Documents space.'
   }
 ];
 
@@ -23,33 +23,33 @@ const ONBOARDING_REQUIREMENTS = [
   'Bar Council registration number, State Bar Council, and enrollment year',
   'Sanad (Bar Council ID Card) uploaded as JPG, PNG, or PDF (max 5 MB)',
   'Certificate of Practice (COP) uploaded as JPG, PNG, or PDF (max 5 MB)',
-  'Government ID (Aadhaar or PAN / Passport) for administrator KYC inspection'
+  'Government ID (Aadhaar or PAN / Passport) for identity verification'
 ];
 
 const APPROVAL_STAGES = [
   {
     num: '01',
     title: 'Application submitted',
-    body: 'Your profile and documents are uploaded securely and placed in the administrator verification queue.',
-    meta: '/lawyer-register'
+    body: 'Submit your practice details and verification files safely into the advocate review queue.',
+    meta: 'Step 1 · Online Application'
   },
   {
     num: '02',
-    title: 'Document inspection',
-    body: 'An administrator inspects your Sanad, Certificate of Practice, and identity numbers through the verification console.',
-    meta: 'Admin KYC review'
+    title: 'Credential review',
+    body: 'Our verification team reviews your Sanad, Certificate of Practice, and identity records.',
+    meta: 'Step 2 · Bar Credential Check'
   },
   {
     num: '03',
-    title: 'Account activated',
-    body: 'Once approved, you receive an email notification and your profile appears in the public LegalReach directory.',
-    meta: 'Email confirmation'
+    title: 'Profile activated',
+    body: 'Once approved, you receive an email confirmation and clients can find your profile in the directory.',
+    meta: 'Step 3 · Email Confirmation'
   },
   {
     num: '04',
     title: 'Manage consultations',
-    body: 'Sign in to review requests, confirm booked time slots, and consult clients over encrypted chat and live WebRTC calls.',
-    meta: '/lawyer-dashboard'
+    body: 'Sign in to review requests, confirm booked time slots, and consult clients over private chat and live video calls.',
+    meta: 'Step 4 · Advocate Workspace'
   }
 ];
 
@@ -68,8 +68,8 @@ const ForLawyersPage = () => {
             Conduct online consultations with Bar-verified visibility
           </h1>
           <p className="ep-hero-sub">
-            Present your credentials, control appointment requests from one dashboard, and meet
-            clients over encrypted chat and WebRTC video without sharing personal phone numbers.
+            Present your credentials, manage consultation requests from one dashboard, and speak
+            with clients over private chat and live browser video without sharing personal phone numbers.
           </p>
           <div className="ep-hero-actions">
             <Link to="/lawyer-register" className="lp-btn-burgundy">

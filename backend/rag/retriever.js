@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import User from '../models/user.js';
 import { LEGAL_KNOWLEDGE_BASE } from './legalKnowledgeBase.js';
 import { loadRagDocuments } from './documentLoader.js';
+import { evaluateLegalScope } from './scopeGuard.js';
 
 const { documents: INDEXED_DOCUMENTS, chunks: DOCUMENT_CHUNKS } = loadRagDocuments();
 const ALL_KNOWLEDGE_CHUNKS = [...LEGAL_KNOWLEDGE_BASE, ...DOCUMENT_CHUNKS];
@@ -27,7 +28,11 @@ const STOP_WORDS = new Set([
   'them', 'it', 'its', 'this', 'that', 'these', 'those', 'in', 'on', 'at', 'to',
   'for', 'of', 'with', 'from', 'by', 'about', 'as', 'into', 'what', 'which',
   'who', 'whom', 'how', 'when', 'where', 'why', 'or', 'and', 'but', 'if', 'not',
-  'no', 'please', 'help', 'tell', 'need', 'want'
+  'no', 'please', 'help', 'tell', 'need', 'want', 'under', 'over', 'above',
+  'below', 'between', 'during', 'before', 'after', 'against', 'within', 'without',
+  'through', 'best', 'better', 'good', 'top', 'new', 'give', 'make', 'take',
+  'show', 'list', 'explain', 'describe', 'compare', 'recommend', 'suggest',
+  'using', 'based', 'india', 'indian', 'today'
 ]);
 
 const SYNONYM_MAP = {
@@ -84,15 +89,27 @@ export function tokenize(text) {
   return Array.from(new Set(expanded));
 }
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function scoreField(text, queryTokens, rawQueryLower, weight) {
   const fieldLower = String(text || '').toLowerCase();
   if (!fieldLower) return 0;
 
   let score = 0;
   for (const token of queryTokens) {
-    if (fieldLower.includes(token)) {
-      const exactRegex = new RegExp(`\\b${token}\\b`);
-      score += (exactRegex.test(fieldLower) ? 1.35 : 0.75) * weight;
+    const escaped = escapeRegex(token);
+    const exactRegex = new RegExp(`\\b${escaped}\\b`);
+    if (exactRegex.test(fieldLower)) {
+      score += 1.35 * weight;
+      continue;
+    }
+    if (token.length >= 4) {
+      const inflectedRegex = new RegExp(`\\b${escaped}(?:s|es|ed|ing)?\\b`);
+      if (inflectedRegex.test(fieldLower)) {
+        score += 0.9 * weight;
+      }
     }
   }
 
@@ -184,39 +201,48 @@ function extractExactConstitutionalBoost(rawQueryLower, entry) {
  * @param {{ topK?: number, category?: string }} [options]
  */
 export function retrieveKnowledgeChunks(query, { topK = 4, category = '' } = {}) {
-  const rawQueryLower = String(query || '').trim().toLowerCase();
-  const queryTokens = tokenize(rawQueryLower);
-  const categoryLower = String(category || '').trim().toLowerCase();
-
-  if (queryTokens.length === 0 && !categoryLower) {
+  const scope = evaluateLegalScope(query);
+  if (!scope.allowed) {
     return {
-      chunks: ALL_KNOWLEDGE_CHUNKS.slice(0, topK).map((entry, idx) => ({
-        ...entry,
-        score: idx === 0 ? 0.5 : 0.4
-      })),
+      chunks: [],
       suggestedSpecializations: []
     };
   }
 
-  const scored = ALL_KNOWLEDGE_CHUNKS.map((entry) => {
-    let score = 0;
+  const rawQueryLower = String(query || '').trim().toLowerCase();
+  const queryTokens = tokenize(rawQueryLower);
+  const categoryLower = String(category || '').trim().toLowerCase();
 
-    if (categoryLower && entry.topic.toLowerCase() === categoryLower) {
-      score += 4.5;
+  if (queryTokens.length === 0) {
+    return {
+      chunks: [],
+      suggestedSpecializations: []
+    };
+  }
+
+  const MIN_LEXICAL_SCORE = 2.2;
+
+  const scored = ALL_KNOWLEDGE_CHUNKS.map((entry) => {
+    let lexicalScore = 0;
+
+    lexicalScore += scoreField(entry.topic, queryTokens, rawQueryLower, 2.5);
+    lexicalScore += scoreField(entry.title, queryTokens, rawQueryLower, 3.0);
+    lexicalScore += scoreField(entry.part || '', queryTokens, rawQueryLower, 2.0);
+    lexicalScore += scoreField(entry.citation, queryTokens, rawQueryLower, 1.8);
+    lexicalScore += scoreField(entry.keywords.join(' '), queryTokens, rawQueryLower, 2.8);
+    lexicalScore += scoreField(entry.summary, queryTokens, rawQueryLower, 1.4);
+    lexicalScore += scoreField(entry.guidancePoints.join(' '), queryTokens, rawQueryLower, 1.1);
+    const constitutionalBoost = extractExactConstitutionalBoost(rawQueryLower, entry);
+    lexicalScore += constitutionalBoost;
+
+    if (constitutionalBoost === 0 && lexicalScore < MIN_LEXICAL_SCORE) {
+      return { ...entry, score: 0, lexicalScore };
     }
 
-    score += scoreField(entry.topic, queryTokens, rawQueryLower, 2.5);
-    score += scoreField(entry.title, queryTokens, rawQueryLower, 3.0);
-    score += scoreField(entry.part || '', queryTokens, rawQueryLower, 2.0);
-    score += scoreField(entry.citation, queryTokens, rawQueryLower, 1.8);
-    score += scoreField(entry.keywords.join(' '), queryTokens, rawQueryLower, 2.8);
-    score += scoreField(entry.summary, queryTokens, rawQueryLower, 1.4);
-    score += scoreField(entry.guidancePoints.join(' '), queryTokens, rawQueryLower, 1.1);
-    score += extractExactConstitutionalBoost(rawQueryLower, entry);
-
-    return { ...entry, score };
+    const topicBoost = categoryLower && entry.topic.toLowerCase() === categoryLower ? 4.5 : 0;
+    return { ...entry, score: lexicalScore + topicBoost, lexicalScore };
   })
-    .filter((item) => item.score > 0.5)
+    .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
 

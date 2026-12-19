@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Peer from 'simple-peer';
+import StairsLoader from './common/StairsLoader';
 import './AudioVideoCall.css';
 
 const AudioVideoCall = ({ socket, user, receiverId, isInitiator, incomingSignal, onClose }) => {
@@ -95,7 +96,9 @@ const AudioVideoCall = ({ socket, user, receiverId, isInitiator, incomingSignal,
         {callAccepted && !callEnded ? (
           <video playsInline ref={userVideo} autoPlay className="user-video" />
         ) : (
-          <div className="calling-text">Connecting...</div>
+          <div className="calling-text">
+            <StairsLoader size="md" color="#ffffff" label="Connecting..." />
+          </div>
         )}
       </div>
 

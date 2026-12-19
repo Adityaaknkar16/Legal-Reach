@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Camera, ArrowLeft, CheckCircle2, User, Phone, MapPin, Briefcase, Building2 } from 'lucide-react';
-import { EditProfileSkeleton } from '../components/Skeleton';
+import { EditProfileSkeleton, StairsLoader } from '../components/Skeleton';
 import CustomSelect from '../components/common/CustomSelect';
 import { API_URL } from '../config/env';
 import './EditProfile.css';
@@ -387,11 +387,14 @@ const EditProfile = () => {
           )}
 
           <div className="form-actions">
-            <button type="button" onClick={handleBack} className="btn-cancel-edit">
-              Cancel
+            <button type="button" onClick={handleBack} className="btn fx-97 is-ink">
+              <span className="btn-label">Cancel</span>
             </button>
-            <button type="submit" className="btn-save-profile" disabled={saving}>
-              {saving ? 'Saving Changes...' : 'Save Profile Changes'}
+            <button type="submit" className="btn fx-97 is-solid" disabled={saving}>
+              <span className="btn-label">
+                {saving && <StairsLoader size="xs" decorative />}
+                <span>{saving ? 'Saving Changes...' : 'Save Profile Changes'}</span>
+              </span>
             </button>
           </div>
         </form>

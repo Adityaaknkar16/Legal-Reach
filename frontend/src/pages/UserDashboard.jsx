@@ -119,17 +119,20 @@ const UserDashboard = () => {
             </span>
             <h1>Welcome, {user?.name || 'Client'}</h1>
             <p>
-              Manage your booked legal consultations, active advocate connections, case vault, and
-              WebRTC call records.
+              Manage your consultations, case documents, and active chats from one place.
             </p>
           </div>
 
           <div className="lr-dash-hero-actions">
-            <Link to="/edit-profile" className="lr-dash-btn-ghost">
-              <Settings size={15} /> Edit Profile
+            <Link to="/edit-profile" className="btn fx-97 is-light is-sm">
+              <span className="btn-label">
+                <Settings size={15} /> Edit Profile
+              </span>
             </Link>
-            <Link to="/find-lawyers" className="lr-dash-btn-lime">
-              <Plus size={16} /> Book Consultation
+            <Link to="/find-lawyers" className="btn fx-97 is-burgundy is-sm">
+              <span className="btn-label">
+                <Plus size={16} /> Book Consultation
+              </span>
             </Link>
           </div>
         </header>
@@ -209,7 +212,10 @@ const UserDashboard = () => {
                     <Calendar size={24} />
                   </div>
                   <h3>No Appointments Booked Yet</h3>
-                  <p>Browse Bar-verified lawyers and book your first confidential consultation.</p>
+                  <p>
+                    You don&apos;t have any upcoming consultations. Browse verified lawyers to book
+                    your first session.
+                  </p>
                   <Link
                     to="/find-lawyers"
                     className="lr-dash-btn-lime"

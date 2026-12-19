@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import { formatCallDuration } from '../../utils/webrtc';
+import StairsLoader from '../common/StairsLoader';
 import './CallModal.css';
 
 const QUALITY_META = {
@@ -209,11 +210,13 @@ const ActiveCallModal = ({
               {callState.peerName || 'Consultation Peer'}
             </div>
             <div style={{ fontSize: '13.5px', color: '#a3afa8' }}>
-              {isConnected
-                ? callState.isAudioOnly
+              {isConnected ? (
+                callState.isAudioOnly
                   ? 'Switched to audio-only mode'
                   : 'Connected · Peer camera is off'
-                : callState.connectionState}
+              ) : (
+                <StairsLoader size="sm" color="#3fbf6a" label={callState.connectionState} />
+              )}
             </div>
           </div>
         )}

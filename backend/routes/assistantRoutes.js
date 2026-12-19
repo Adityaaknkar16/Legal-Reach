@@ -40,33 +40,23 @@ const querySchema = z.object({
 const STARTER_PROMPTS = [
   {
     topic: 'Constitutional Law',
-    label: 'Article 21: Life, liberty & privacy',
-    question: 'What protections are guaranteed under Article 21 and Article 21A of the Constitution of India?'
+    label: 'Article 21: Fundamental rights',
+    question: 'What are my fundamental rights under Article 21?'
   },
   {
     topic: 'Constitutional Law',
-    label: 'Writs under Article 32 & Article 226',
-    question: 'What are the five constitutional writs under Article 32 and how does Article 226 differ?'
+    label: 'Article 32: Constitutional remedies',
+    question: 'How does the right to constitutional remedies (Article 32) work?'
   },
   {
     topic: 'Constitutional Law',
-    label: 'Preamble, 12 Schedules & Article 368',
-    question: 'Explain the Preamble, the Seventh Schedule lists, and the Basic Structure limit under Article 368.'
+    label: 'Protection against unlawful arrest',
+    question: 'What protections exist against unlawful arrest or detention?'
   },
   {
-    topic: 'Property Law',
-    label: 'Delayed flat possession under RERA',
-    question: 'My builder delayed flat possession by two years. What documents and remedies apply under RERA?'
-  },
-  {
-    topic: 'Criminal Defense',
-    label: 'Cheque bounce Sec. 138 deadlines',
-    question: 'A cheque bounced for insufficient funds. What are the Section 138 notice deadlines?'
-  },
-  {
-    topic: 'Cyber Law',
-    label: 'UPI fraud or bank lien freeze',
-    question: 'Money was debited in a UPI scam or my account has a cyber lien freeze. What steps come first?'
+    topic: 'Constitutional Law',
+    label: 'Fundamental rights vs. DPSP',
+    question: 'Explain the difference between fundamental rights and directive principles.'
   }
 ];
 

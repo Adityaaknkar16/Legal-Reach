@@ -39,7 +39,7 @@ const HeroSection = ({ user }) => {
       <div className="lr-container lr-hero-grid">
         <div className="lr-hero-copy">
           <p className="lr-hero-eyebrow" data-hero-fade>
-            Bar-verified advocates &middot; End-to-end encrypted consultations
+            Bar-verified advocates &middot; Private online consultations
           </p>
 
           <h1 className="lr-hero-title">
@@ -56,8 +56,8 @@ const HeroSection = ({ user }) => {
           </h1>
 
           <p className="lr-hero-sub" data-hero-fade>
-            Search verified lawyers by practice and city, book a consultation, then speak
-            directly over encrypted chat or peer-to-peer video.
+            Search verified lawyers by practice area and city, book a consultation, then speak
+            privately over chat or browser video.
           </p>
 
           <form className="lr-search" onSubmit={handleSearch} role="search" data-hero-fade>
@@ -113,19 +113,19 @@ const HeroSection = ({ user }) => {
             </blockquote>
             <dl className="lr-panel-facts">
               <div>
-                <dt>Channel</dt>
-                <dd>AES-256 end-to-end</dd>
+                <dt>Messaging</dt>
+                <dd>Device-encrypted chat</dd>
               </div>
               <div>
                 <dt>Consultation</dt>
-                <dd>HD peer-to-peer video</dd>
+                <dd>In-browser video &amp; voice</dd>
               </div>
               <div>
                 <dt>Verification</dt>
                 <dd>Bar Council checked</dd>
               </div>
               <div>
-                <dt>Case vault</dt>
+                <dt>Case files</dt>
                 <dd>PDF, image &amp; voice</dd>
               </div>
             </dl>

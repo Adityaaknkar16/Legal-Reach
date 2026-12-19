@@ -1,5 +1,6 @@
 import express from 'express';
 import Message from '../models/Message.js';
+import ChatEnvironment from '../models/ChatEnvironment.js';
 import Request from '../models/Request.js';
 import Appointment from '../models/Appointment.js';
 import User from '../models/user.js';
@@ -8,12 +9,19 @@ import upload, { chatUpload } from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
 import { generateRoomKey, decryptMessage } from '../utils/cryptoUtils.js';
+import {
+  getOrCreateChatEnvironment,
+  rotateChatEnvironment,
+  serializeClientChatEnvironment,
+  decryptMessageObjectWithChatEnv
+} from '../utils/chatVaultCrypto.js';
 import { getConversationId, isValidId, canCommunicate } from '../socket/authz.js';
 
 const router = express.Router();
 
-const formatMessageObj = (msg) => {
-  const obj = msg.toObject();
+const formatMessageObj = (msg, chatEnv = null) => {
+  const rawObj = msg.toObject();
+  const obj = chatEnv ? decryptMessageObjectWithChatEnv(rawObj, chatEnv) : rawObj;
   if (!obj.isE2EE && obj.isEncrypted && obj.encrypted && obj.iv && obj.authTag && obj.message === '[Encrypted]') {
     const roomKey = generateRoomKey(obj.sender.toString(), obj.receiver.toString());
     const decrypted = decryptMessage({ encrypted: obj.encrypted, iv: obj.iv, authTag: obj.authTag }, roomKey);
@@ -110,7 +118,7 @@ router.get('/conversations', protect, async (req, res) => {
   try {
     const myId = (req.user._id || req.user.id).toString();
 
-    const [currentUserDoc, connections, appointments, recentMessages] = await Promise.all([
+    const [currentUserDoc, connections, appointments, recentMessages, chatEnvs] = await Promise.all([
       User.findById(myId).select('archivedConversations'),
       Request.find({
         $or: [{ sender: myId }, { receiver: myId }],
@@ -123,8 +131,14 @@ router.get('/conversations', protect, async (req, res) => {
       Message.find({
         $or: [{ sender: myId }, { receiver: myId }],
         deletedAt: null
-      }).sort({ createdAt: -1 })
+      }).sort({ createdAt: -1 }),
+      ChatEnvironment.find({ participants: myId })
     ]);
+
+    const envMap = new Map();
+    chatEnvs.forEach((envDoc) => {
+      if (envDoc?.conversationId) envMap.set(envDoc.conversationId, envDoc);
+    });
 
     const archivedSet = new Set(Array.isArray(currentUserDoc?.archivedConversations) ? currentUserDoc.archivedConversations : []);
     const peerMap = new Map();
@@ -132,9 +146,11 @@ router.get('/conversations', protect, async (req, res) => {
       if (!peer?._id) return;
       const peerId = peer._id.toString();
       if (peerId === myId || peerMap.has(peerId)) return;
+      const convId = getConversationId(myId, peerId);
+      const envDoc = envMap.get(convId);
       peerMap.set(peerId, {
         _id: peerId,
-        conversationId: getConversationId(myId, peerId),
+        conversationId: convId,
         name: peer.name,
         email: peer.email,
         role: peer.role,
@@ -143,6 +159,8 @@ router.get('/conversations', protect, async (req, res) => {
         lastSeen: peer.lastSeen || null,
         e2eePublicKey: peer.e2eePublicKey || '',
         e2eeKeyFingerprint: peer.e2eeKeyFingerprint || '',
+        envFingerprint: envDoc?.envFingerprint || '',
+        keyVersion: envDoc?.keyVersion || 1,
         archived: archivedSet.has(peerId),
         unreadCount: 0,
         lastMessage: null
@@ -180,7 +198,7 @@ router.get('/conversations', protect, async (req, res) => {
       if (!entry) return;
 
       if (!entry.lastMessage) {
-        entry.lastMessage = formatMessageObj(msg);
+        entry.lastMessage = formatMessageObj(msg, envMap.get(entry.conversationId) || null);
       }
       if (receiverId === myId && msg.status !== 'read') {
         entry.unreadCount += 1;
@@ -217,6 +235,48 @@ router.put('/read/:senderId', protect, async (req, res) => {
   }
 });
 
+// Isolated Per-Chat Cryptographic Environment (unique salt, HKDF key & stored capsule per conversation)
+router.get('/env/:peerId', protect, async (req, res) => {
+  try {
+    const { peerId } = req.params;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(peerId)) {
+      return res.status(400).json({ message: 'Invalid peer ID' });
+    }
+    if (!(await canCommunicate(myId, peerId))) {
+      return res.status(403).json({ message: 'Not authorized to access this chat environment' });
+    }
+    const envDoc = await getOrCreateChatEnvironment(myId, peerId);
+    const payload = serializeClientChatEnvironment(envDoc);
+    if (!payload) {
+      return res.status(500).json({ message: 'Failed to provision isolated chat environment' });
+    }
+    return res.json(payload);
+  } catch (error) {
+    console.error('Get chat env error:', error.message);
+    return res.status(500).json({ message: 'Failed to load isolated chat environment' });
+  }
+});
+
+router.post('/env/:peerId/rotate', protect, async (req, res) => {
+  try {
+    const { peerId } = req.params;
+    const myId = (req.user._id || req.user.id).toString();
+    if (!isValidId(peerId)) {
+      return res.status(400).json({ message: 'Invalid peer ID' });
+    }
+    if (!(await canCommunicate(myId, peerId))) {
+      return res.status(403).json({ message: 'Not authorized to rotate keys for this chat' });
+    }
+    const rotated = await rotateChatEnvironment(myId, peerId);
+    const payload = serializeClientChatEnvironment(rotated);
+    return res.json(payload);
+  } catch (error) {
+    console.error('Rotate chat env error:', error.message);
+    return res.status(500).json({ message: 'Failed to rotate isolated chat key' });
+  }
+});
+
 // Legacy history endpoint preserved for existing callers
 router.get('/history/:userId', protect, async (req, res) => {
   try {
@@ -228,14 +288,18 @@ router.get('/history/:userId', protect, async (req, res) => {
     if (!(await canCommunicate(myId, userId))) {
       return res.status(403).json({ message: 'Not authorized to access this conversation' });
     }
-    const messages = await Message.find({
-      $or: [
-        { sender: myId, receiver: userId },
-        { sender: userId, receiver: myId }
-      ],
-      deletedAt: null
-    }).sort({ createdAt: 1 });
-    return res.json(messages.map(formatMessageObj));
+    const convId = getConversationId(myId, userId);
+    const [messages, chatEnv] = await Promise.all([
+      Message.find({
+        $or: [
+          { sender: myId, receiver: userId },
+          { sender: userId, receiver: myId }
+        ],
+        deletedAt: null
+      }).sort({ createdAt: 1 }),
+      ChatEnvironment.findOne({ conversationId: convId })
+    ]);
+    return res.json(messages.map((m) => formatMessageObj(m, chatEnv)));
   } catch (error) {
     return res.status(500).json({ message: 'Failed to fetch chat history' });
   }
@@ -338,9 +402,12 @@ router.get('/:conversationId', protect, async (req, res) => {
       filter.createdAt = { $lt: cursorDate };
     }
 
-    const docs = await Message.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(limit + 1);
+    const [docs, chatEnv] = await Promise.all([
+      Message.find(filter)
+        .sort({ createdAt: -1 })
+        .limit(limit + 1),
+      ChatEnvironment.findOne({ conversationId: convId })
+    ]);
 
     const hasMore = docs.length > limit;
     const sliced = hasMore ? docs.slice(0, limit) : docs;
@@ -349,7 +416,7 @@ router.get('/:conversationId', protect, async (req, res) => {
       : null;
 
     return res.json({
-      messages: sliced.map(formatMessageObj),
+      messages: sliced.map((m) => formatMessageObj(m, chatEnv)),
       nextCursor,
       hasMore
     });
@@ -415,7 +482,9 @@ router.post('/message/:messageId/restore', protect, async (req, res) => {
     }
     msg.deletedAt = null;
     await msg.save();
-    return res.json({ success: true, message: formatMessageObj(msg) });
+    const convId = msg.conversationId || getConversationId(msg.sender, msg.receiver);
+    const chatEnv = await ChatEnvironment.findOne({ conversationId: convId });
+    return res.json({ success: true, message: formatMessageObj(msg, chatEnv) });
   } catch (error) {
     console.error('Restore message error:', error.message);
     return res.status(500).json({ message: 'Failed to restore message' });

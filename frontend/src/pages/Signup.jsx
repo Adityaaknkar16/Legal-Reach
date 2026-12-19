@@ -13,6 +13,8 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { API_URL } from '../config/env';
+import StairsLoader from '../components/common/StairsLoader';
+import BrandCrest from '../components/common/BrandCrest';
 import '../styles/AuthTheme.css';
 
 const Signup = () => {
@@ -82,7 +84,10 @@ const Signup = () => {
       <div className="lr-auth-split-card">
         <aside className="lr-auth-aside">
           <div>
-            <span className="lr-auth-brand-pill">Create Account</span>
+            <span className="lr-auth-brand-pill">
+              <BrandCrest size={20} fallback="scale" />
+              <span>Create Account</span>
+            </span>
             <h2>Start confidential consultations in minutes.</h2>
             <p>
               Register as a Client to connect with verified advocates, or choose Lawyer to complete
@@ -111,8 +116,10 @@ const Signup = () => {
         </aside>
 
         <section className="lr-auth-main" aria-label="Sign up form">
-          <h1 className="lr-auth-heading">Create Account</h1>
-          <p className="lr-auth-sub">Select your account type to get started.</p>
+          <h1 className="lr-auth-heading">Create your client account</h1>
+          <p className="lr-auth-sub">
+            Get private access to verified lawyers, encrypted calls, and document management.
+          </p>
 
           <div className="lr-auth-role-tabs" role="tablist" aria-label="Account role">
             <button
@@ -208,9 +215,12 @@ const Signup = () => {
               </div>
             </div>
 
-            <button type="submit" disabled={loading} className="lr-auth-submit">
-              <span>{loading ? 'Creating Account...' : 'Sign Up as Client'}</span>
-              {!loading && <ArrowRight size={16} />}
+            <button type="submit" disabled={loading} className="btn fx-97 is-solid is-block">
+              <span className="btn-label">
+                {loading && <StairsLoader size="xs" decorative />}
+                <span>{loading ? 'Creating Account...' : 'Sign Up as Client'}</span>
+                {!loading && <ArrowRight size={16} />}
+              </span>
             </button>
           </form>
 

@@ -1,6 +1,12 @@
 import Message from '../models/Message.js';
+import ChatEnvironment from '../models/ChatEnvironment.js';
 import { isUserOnline } from './presence.js';
 import { isValidId, getConversationId, sanitizeText, canCommunicate } from './authz.js';
+import {
+  getOrCreateChatEnvironment,
+  encryptMessagePayloadWithChatEnv,
+  decryptMessageObjectWithChatEnv
+} from '../utils/chatVaultCrypto.js';
 
 const ALLOWED_TYPES = new Set(['text', 'voice', 'summary', 'attachments', 'appointment', 'call']);
 const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument', 'application/octet-stream'];
@@ -89,32 +95,44 @@ export const registerChatHandlers = (io, socket) => {
 
       const conversationId = getConversationId(from, to);
       const status = isUserOnline(to) ? 'delivered' : 'sent';
-      const saved = await Message.create({
-        conversationId,
-        sender: from,
-        receiver: to,
-        type: msgType,
-        message: cleanText,
-        audioUrl: cleanAudioUrl,
-        duration: Number(payload.duration) || 0,
-        stats: Array.isArray(payload.stats) ? payload.stats.slice(0, 3) : [],
-        attachments,
-        appointmentData: payload.appointmentData || undefined,
-        callData: payload.callData || undefined,
-        fileUrl: attachments[0]?.url || null,
-        fileName: attachments[0]?.name || null,
-        fileType: attachments[0]?.mimeType || null,
-        status,
-        isEncrypted: isE2EE,
-        isE2EE,
-        createdAt: new Date()
-      });
+      const chatEnv = await getOrCreateChatEnvironment(from, to);
+      const payloadToStore = encryptMessagePayloadWithChatEnv(
+        {
+          conversationId,
+          sender: from,
+          receiver: to,
+          type: msgType,
+          message: cleanText,
+          audioUrl: cleanAudioUrl,
+          duration: Number(payload.duration) || 0,
+          stats: Array.isArray(payload.stats) ? payload.stats.slice(0, 3) : [],
+          attachments,
+          appointmentData: payload.appointmentData || undefined,
+          callData: payload.callData || undefined,
+          fileUrl: attachments[0]?.url || null,
+          fileName: attachments[0]?.name || null,
+          fileType: attachments[0]?.mimeType || null,
+          status,
+          isEncrypted: true,
+          isE2EE,
+          createdAt: new Date()
+        },
+        chatEnv
+      );
 
+      const saved = await Message.create(payloadToStore);
+      await ChatEnvironment.updateOne(
+        { _id: chatEnv._id },
+        { $inc: { messageCount: 1 }, $set: { lastActivityAt: new Date() } }
+      ).catch(() => {});
+
+      const decryptedObj = decryptMessageObjectWithChatEnv(saved.toObject(), chatEnv);
       const out = {
-        ...saved.toObject(),
+        ...decryptedObj,
         senderId: from,
         senderName: socket.user?.name || 'LegalReach User',
-        text: saved.message,
+        text: decryptedObj.message,
+        envFingerprint: chatEnv.envFingerprint,
         tempId: payload.tempId
       };
 

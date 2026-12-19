@@ -36,26 +36,12 @@
   flex-shrink: 0;
 }
 
-.lr-nav-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 3px;
-  border: 1px solid #8c1d1e;
-  background: #8c1d1e;
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-serif);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  transition: background-color 220ms ease, color 220ms ease;
+.lr-nav-crest {
+  transition: transform 220ms var(--lr-ease);
 }
 
-.lr-nav-brand:hover .lr-nav-mark {
-  background: #701516;
-  border-color: #701516;
+.lr-nav-brand:hover .lr-nav-crest {
+  transform: scale(1.05);
 }
 
 .lr-nav-wordmark {
@@ -244,7 +230,7 @@
 
 .lr-nav-drawer-link.is-active {
   color: #8c1d1e;
-  font-style: italic;
+  font-weight: 600;
 }
 
 .lr-nav-drawer-actions {

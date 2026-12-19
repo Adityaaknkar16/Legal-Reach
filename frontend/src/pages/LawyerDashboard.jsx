@@ -260,8 +260,8 @@ const LawyerDashboard = () => {
             </span>
             <h1>Welcome, {user?.name || 'Advocate'}</h1>
             <p>
-              Approve incoming client requests, confirm scheduled hearings or consultations, and
-              manage confidential case records.
+              Review incoming client requests, manage your schedule, and handle encrypted
+              consultations.
             </p>
             <div className="lr-dash-hero-badges">
               <span
@@ -288,14 +288,20 @@ const LawyerDashboard = () => {
           </div>
 
           <div className="lr-dash-hero-actions">
-            <Link to="/edit-profile" className="lr-dash-btn-ghost">
-              <Settings size={15} /> Edit Profile &amp; Bio
+            <Link to="/edit-profile" className="btn fx-97 is-light is-sm">
+              <span className="btn-label">
+                <Settings size={15} /> Edit Profile &amp; Bio
+              </span>
             </Link>
-            <Link to="/service" className="lr-dash-btn-ghost">
-              <Users size={15} /> Practice Desk
+            <Link to="/service" className="btn fx-97 is-light is-sm">
+              <span className="btn-label">
+                <Users size={15} /> Practice Desk
+              </span>
             </Link>
-            <Link to="/chat" className="lr-dash-btn-lime">
-              <MessageSquare size={15} /> Open Messages
+            <Link to="/chat" className="btn fx-97 is-burgundy is-sm">
+              <span className="btn-label">
+                <MessageSquare size={15} /> Open Messages
+              </span>
             </Link>
           </div>
         </header>
@@ -483,9 +489,12 @@ const LawyerDashboard = () => {
                   <h3>
                     {searchQuery.trim()
                       ? 'No matching requests found'
-                      : 'No pending connection requests'}
+                      : 'No pending requests'}
                   </h3>
-                  <p>New client consultation requests will appear here for approval.</p>
+                  <p>
+                    You&apos;re all caught up. New consultation requests from clients will appear
+                    here.
+                  </p>
                 </div>
               ) : (
                 <div className="lr-dash-grid">

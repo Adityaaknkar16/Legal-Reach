@@ -45,12 +45,14 @@ const ForLawyers = () => {
         </div>
 
         <div className="ep-hero-actions">
-          <Link to="/lawyer-register" className="lp-btn-burgundy">
-            <span>Join as a lawyer</span>
-            <ArrowRight size={15} aria-hidden="true" />
+          <Link to="/lawyer-register" className="btn fx-97 is-burgundy">
+            <span className="btn-label">
+              <span>Join as a lawyer</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </span>
           </Link>
-          <Link to="/for-lawyers" className="ep-btn-outline-light">
-            Read advocate guide
+          <Link to="/for-lawyers" className="btn fx-97 is-light">
+            <span className="btn-label">Read advocate guide</span>
           </Link>
         </div>
       </div>

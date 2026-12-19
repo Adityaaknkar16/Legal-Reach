@@ -5,6 +5,7 @@ import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { API_URL } from '../config/env';
 import CustomSelect from '../components/common/CustomSelect';
 import EditorialLayout from '../components/landing/EditorialLayout';
+import StairsLoader from '../components/common/StairsLoader';
 
 const Contact = () => {
   const [form, setForm] = useState({ name: '', email: '', topic: 'General enquiry', message: '' });
@@ -185,8 +186,11 @@ const Contact = () => {
                     <span className="lp-form-note">
                       Replies usually arrive within one business day.
                     </span>
-                    <button type="submit" className="lp-btn-burgundy" disabled={sending}>
-                      {sending ? 'Sending...' : 'Send message'}
+                    <button type="submit" className="btn fx-97 is-solid" disabled={sending}>
+                      <span className="btn-label">
+                        {sending && <StairsLoader size="xs" decorative />}
+                        <span>{sending ? 'Sending...' : 'Send message'}</span>
+                      </span>
                     </button>
                   </div>
                 </form>

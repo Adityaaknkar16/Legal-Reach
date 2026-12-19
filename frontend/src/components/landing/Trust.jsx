@@ -6,18 +6,18 @@ import { useReveal } from './useReveal';
 const TRUST_ITEMS = [
   {
     label: '01 · Advocate verification',
-    title: 'Bar Council and KYC document review',
-    desc: 'Registered lawyers provide their Bar Council enrollment number, State Bar Council, Aadhaar/PAN identifiers, and Sanad or Certificate of Practice documents for admin review before listing.'
+    title: 'Bar Council and document review',
+    desc: 'Every advocate provides their Bar Council enrollment number, State Bar Council details, and Practice Certificate for review before their profile goes live.'
   },
   {
-    label: '02 · Access control',
-    title: 'JWT-secured accounts and private rooms',
-    desc: 'Client and advocate requests authenticate via signed JSON Web Tokens, with server-side participant checks on appointments, chat threads, files, and calls.'
+    label: '02 · Private access',
+    title: 'Only your session participants enter',
+    desc: 'Account sign-in and room checks ensure only you and the advocate you choose can view your appointments, shared files, chat messages, or calls.'
   },
   {
-    label: '03 · Conversation privacy',
-    title: 'Client-side chat encryption and P2P calls',
-    desc: 'Chat messages and uploaded case documents use client-side AES-256-GCM encryption before delivery, and voice or video calls run peer-to-peer through WebRTC.'
+    label: '03 · Confidential conversations',
+    title: 'Private messages, files, and calls',
+    desc: 'Messages, voice notes, and attached documents are encrypted on your device before sending, and voice or video calls connect your browsers directly.'
   }
 ];
 
@@ -30,10 +30,10 @@ const Trust = () => {
         <div className="lp-section-head">
           <span className="lp-kicker">Trust &amp; privacy</span>
           <h2 id="lp-trust-title" className="lp-section-title">
-            Controls implemented in the platform today
+            Built for confidential legal consultations
           </h2>
           <p className="lp-section-sub">
-            Only capabilities verified in the LegalReach codebase are listed below.
+            Clear safeguards protect your identity, case files, and conversations at every step.
           </p>
         </div>
 
@@ -51,7 +51,7 @@ const Trust = () => {
 
         <div style={{ marginTop: '22px' }}>
           <Link to="/trust" className="lp-practice-text-link" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <span>View detailed security controls</span>
+            <span>Read how we protect your privacy</span>
             <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>

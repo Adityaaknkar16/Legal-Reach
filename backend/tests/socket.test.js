@@ -8,6 +8,7 @@ import { server, io } from '../index.js';
 import User from '../models/user.js';
 import Request from '../models/Request.js';
 import Message from '../models/Message.js';
+import Call from '../models/Call.js';
 import { getConversationId } from '../socket/authz.js';
 
 let mongoServer;
@@ -68,7 +69,12 @@ describe('LegalReach Socket.io real-time integration', () => {
       const s = openSockets.pop();
       if (s.connected) s.disconnect();
     }
-    await Promise.all([User.deleteMany({}), Request.deleteMany({}), Message.deleteMany({})]);
+    await Promise.all([
+      User.deleteMany({}),
+      Request.deleteMany({}),
+      Message.deleteMany({}),
+      Call.deleteMany({})
+    ]);
 
     clientUser = await User.create({
       name: 'Alice Client',
@@ -309,5 +315,151 @@ describe('LegalReach Socket.io real-time integration', () => {
       status: 'completed'
     });
     expect(endAck.ok).toBe(true);
+  });
+
+  test('returns offline reason when callee has no active socket', async () => {
+    const aliceSocket = await connectSocket(clientToken);
+    const ack = await emitWithAck(aliceSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'audio',
+      offer: { type: 'offer', sdp: 'v=0' },
+      roomId: 'audio_room_offline_1'
+    });
+
+    expect(ack.ok).toBe(false);
+    expect(ack.reason).toBe('offline');
+  });
+
+  test('returns busy reason for concurrent call and ignores spoofed reject for another room', async () => {
+    await Request.create({
+      sender: strangerUser._id,
+      receiver: lawyerUser._id,
+      status: 'accepted'
+    });
+
+    const aliceSocket = await connectSocket(clientToken);
+    const bobSocket = await connectSocket(lawyerToken);
+    const eveSocket = await connectSocket(strangerToken);
+
+    const bobInvitePromise = waitForEvent(bobSocket, 'call:invite');
+    const inviteAck = await emitWithAck(aliceSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'video',
+      offer: { type: 'offer', sdp: 'v=0' },
+      roomId: 'video_room_busy_active'
+    });
+    expect(inviteAck.ok).toBe(true);
+    const receivedInvite = await bobInvitePromise;
+    expect(receivedInvite.roomId).toBe('video_room_busy_active');
+
+    // Concurrent third-party invite to busy callee gets rejected cleanly
+    const busyAck = await emitWithAck(eveSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'audio',
+      offer: { type: 'offer', sdp: 'v=0' },
+      roomId: 'audio_room_third_party'
+    });
+    expect(busyAck.ok).toBe(false);
+    expect(busyAck.reason).toBe('busy');
+
+    // Spoofed/stale reject for a different roomId must NOT clear the active call
+    await emitWithAck(eveSocket, 'call:reject', {
+      to: lawyerUser._id.toString(),
+      roomId: 'audio_room_unrelated',
+      reason: 'declined'
+    });
+
+    const stillBusyAck = await emitWithAck(eveSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'audio',
+      offer: { type: 'offer', sdp: 'v=0' },
+      roomId: 'audio_room_retry'
+    });
+    expect(stillBusyAck.ok).toBe(false);
+    expect(stillBusyAck.reason).toBe('busy');
+
+    await emitWithAck(aliceSocket, 'call:end', {
+      to: lawyerUser._id.toString(),
+      roomId: 'video_room_busy_active',
+      status: 'completed'
+    });
+  });
+
+  test('persists declined call log and message:delivered receipt, and finalizes call on disconnect', async () => {
+    const aliceSocket = await connectSocket(clientToken);
+    const bobSocket = await connectSocket(lawyerToken);
+
+    // 1. Test message:delivered receipt event
+    const sendPromise = waitForEvent(bobSocket, 'message:new');
+    const sendAck = await emitWithAck(aliceSocket, 'message:send', {
+      to: lawyerUser._id.toString(),
+      text: 'Delivery check',
+      type: 'text'
+    });
+    const deliveredMsg = await sendPromise;
+    await Message.findByIdAndUpdate(deliveredMsg._id, { status: 'sent' });
+    const receiptPromise = waitForEvent(aliceSocket, 'message:delivered');
+    const delivAck = await emitWithAck(bobSocket, 'message:delivered', {
+      messageId: sendAck.message._id
+    });
+    expect(delivAck.ok).toBe(true);
+    const receipt = await receiptPromise;
+    expect(receipt.messageId).toBe(sendAck.message._id);
+
+    // 2. Test call:reject persists declined Call + chat summary message
+    const callLogPromise = waitForEvent(aliceSocket, 'message:new');
+    const rejectEventPromise = waitForEvent(aliceSocket, 'call:reject');
+    const inv1 = await emitWithAck(aliceSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'video',
+      offer: { type: 'offer', sdp: 'v=0' },
+      roomId: 'video_room_decline_1'
+    });
+    expect(inv1.ok).toBe(true);
+
+    const rejAck = await emitWithAck(bobSocket, 'call:reject', {
+      to: clientUser._id.toString(),
+      roomId: 'video_room_decline_1',
+      reason: 'declined'
+    });
+    expect(rejAck.ok).toBe(true);
+    const rejEv = await rejectEventPromise;
+    expect(rejEv).toEqual({
+      from: lawyerUser._id.toString(),
+      roomId: 'video_room_decline_1',
+      reason: 'declined'
+    });
+
+    const callMsg = await callLogPromise;
+    expect(callMsg.type).toBe('call');
+    expect(callMsg.text).toMatch(/declined/i);
+    const persistedDecline = await Call.findOne({ roomId: 'video_room_decline_1' });
+    expect(persistedDecline?.status).toBe('declined');
+
+    // 3. Test sudden caller disconnect automatically notifies callee with call:end and completes Call
+    const inv2 = await emitWithAck(aliceSocket, 'call:invite', {
+      to: lawyerUser._id.toString(),
+      callType: 'audio',
+      offer: { type: 'offer', sdp: 'v=0' },
+      roomId: 'audio_room_disconnect_1'
+    });
+    expect(inv2.ok).toBe(true);
+
+    const remoteEndPromise = waitForEvent(bobSocket, 'call:end');
+    const disconnectCallLogPromise = waitForEvent(bobSocket, 'message:new');
+    aliceSocket.disconnect();
+    const [remoteEnd, disconnectCallLog] = await Promise.all([
+      remoteEndPromise,
+      disconnectCallLogPromise
+    ]);
+    expect(remoteEnd).toEqual({
+      from: clientUser._id.toString(),
+      roomId: 'audio_room_disconnect_1',
+      status: 'completed'
+    });
+    expect(disconnectCallLog.type).toBe('call');
+
+    const persistedDisconnectCall = await Call.findOne({ roomId: 'audio_room_disconnect_1' });
+    expect(persistedDisconnectCall?.status).toBe('completed');
   });
 });

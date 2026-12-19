@@ -8,7 +8,8 @@ import {
   FileText,
   Phone,
   Video,
-  Lock
+  Lock,
+  KeyRound
 } from 'lucide-react';
 
 /**
@@ -48,7 +49,10 @@ const ChatHeader = ({
   onOpenMedia,
   onOpenDocs,
   onStartVoiceCall,
-  onStartVideoCall
+  onStartVideoCall,
+  chatEnv = null,
+  onRotateChatKey = null,
+  rotatingEnv = false
 }) => {
   const initial = (peer?.name || 'U').trim().charAt(0).toUpperCase();
   const statusLabel = peer?.isTyping ? 'typing...' : formatLastSeen(peer);
@@ -91,13 +95,18 @@ const ChatHeader = ({
             <span aria-hidden="true">·</span>
             <span
               title={
-                peer?.e2eeKeyFingerprint
-                  ? `End-to-End Encrypted (ECDH Key: ${peer.e2eeKeyFingerprint})`
-                  : 'End-to-End Encrypted (ECDH + AES-256-GCM)'
+                chatEnv?.envFingerprint || peer?.envFingerprint
+                  ? `Isolated Per-Chat Env: ${chatEnv?.envFingerprint || peer?.envFingerprint} (Key v${chatEnv?.keyVersion || peer?.keyVersion || 1})`
+                  : peer?.e2eeKeyFingerprint
+                    ? `End-to-End Encrypted (ECDH Key: ${peer.e2eeKeyFingerprint})`
+                    : 'End-to-End Encrypted (ECDH + AES-256-GCM)'
               }
               style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--lr-grey-500)' }}
             >
-              <Lock size={11} color="#3fbf6a" /> E2EE
+              <Lock size={11} color="#3fbf6a" />
+              {chatEnv?.envFingerprint || peer?.envFingerprint
+                ? `Isolated · ${chatEnv?.envFingerprint || peer?.envFingerprint} (v${chatEnv?.keyVersion || peer?.keyVersion || 1})`
+                : 'E2EE'}
             </span>
           </div>
         </div>
@@ -160,6 +169,22 @@ const ChatHeader = ({
         >
           <Video size={16} />
         </button>
+        {onRotateChatKey && (
+          <button
+            type="button"
+            className="lr-header-icon-btn lr-tap-target"
+            onClick={onRotateChatKey}
+            disabled={rotatingEnv}
+            aria-label="Rotate isolated chat key"
+            title={
+              chatEnv?.envFingerprint
+                ? `Rotate isolated chat key (Current: ${chatEnv.envFingerprint} · v${chatEnv.keyVersion || 1})`
+                : 'Rotate isolated chat key'
+            }
+          >
+            <KeyRound size={16} />
+          </button>
+        )}
       </div>
     </header>
   );

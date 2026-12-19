@@ -255,7 +255,7 @@
 .lr-notfound-code {
   display: block;
   font-family: var(--font-serif);
-  font-style: italic;
+  font-weight: 700;
   font-size: clamp(6rem, 18vw, 12rem);
   line-height: 0.9;
   color: var(--gold);

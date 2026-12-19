@@ -450,6 +450,19 @@
   transform: translateY(-1px);
 }
 
+.lr-advocate-card-actions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 440px) {
+  .lr-advocate-card-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Empty & Error States */
 .lr-find-empty {
   background: var(--lr-surface);

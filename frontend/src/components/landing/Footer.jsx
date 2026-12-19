@@ -1,22 +1,26 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
+import BrandCrest from '../common/BrandCrest';
 
-const AREAS_LINKS = [
-  { label: 'Family Law', to: '/find-lawyers?specialization=Family%20Law' },
-  { label: 'Labor & Employment', to: '/find-lawyers?specialization=Labor%20%26%20Employment%20Law' },
-  { label: 'Criminal Defense', to: '/find-lawyers?specialization=Criminal%20Defense' },
-  { label: 'Corporate Law', to: '/find-lawyers?specialization=Corporate%20Law' },
-  { label: 'Property Law', to: '/find-lawyers?specialization=Property%20Law' },
-  { label: 'Civil Litigation', to: '/find-lawyers?specialization=Civil%20Litigation' }
+const PLATFORM_LINKS = [
+  { label: 'Find Lawyers', to: '/find-lawyers' },
+  { label: 'AI Assistant', to: '/assistant' },
+  { label: 'How It Works', to: '/how-it-works' },
+  { label: 'Practice Areas', to: '/practice-areas' }
 ];
 
-const GENERAL_LINKS = [
-  { label: 'Find a Lawyer', to: '/find-lawyers' },
-  { label: 'Legal Assistant', to: '/assistant' },
-  { label: 'Client Dashboard', to: '/user-dashboard' },
-  { label: 'Advocate Workspace', to: '/lawyer-dashboard' },
-  { label: 'Encrypted Chat', to: '/chat' }
+const PROFESSIONAL_LINKS = [
+  { label: 'For Lawyers', to: '/for-lawyers' },
+  { label: 'Lawyer Registration', to: '/lawyer-register' },
+  { label: 'Trust & Security', to: '/trust' }
+];
+
+const RESOURCE_LINKS = [
+  { label: 'FAQ', to: '/faq' },
+  { label: 'Contact Support', to: '/contact' },
+  { label: 'Privacy Policy', to: '/privacy' },
+  { label: 'Terms of Service', to: '/terms' }
 ];
 
 const Footer = () => {
@@ -25,14 +29,19 @@ const Footer = () => {
       <div className="lp-footer-top">
         <div className="lp-container-narrow lp-footer-top-grid">
           <div className="lp-footer-brand-block">
-            <span className="lp-footer-brand-serif">LegalReach</span>
-            <span className="lp-footer-brand-sub">Bar-Verified Counsel</span>
+            <BrandCrest size={46} className="lp-footer-crest" />
+            <div className="lp-footer-brand-text">
+              <span className="lp-footer-brand-serif">Legal-Reach</span>
+              <span className="lp-footer-brand-sub">Bar-Verified Counsel</span>
+            </div>
           </div>
 
           <div className="lp-footer-info-col">
-            <div className="lp-footer-info-title">LegalReach Platform</div>
-            <div>Bar-Verified Indian Advocates</div>
-            <div>Online Chat &amp; Video Chambers</div>
+            <div className="lp-footer-info-title">Platform Mission</div>
+            <div>
+              Direct access to verified legal counsel, encrypted consultations, and constitutional
+              context.
+            </div>
           </div>
 
           <div className="lp-footer-info-col">
@@ -45,7 +54,7 @@ const Footer = () => {
             </div>
             <div className="lp-footer-info-row">
               <span>Platform:</span>{' '}
-              <Link to="/about">About LegalReach</Link>
+              <Link to="/about">About Legal-Reach</Link>
             </div>
           </div>
 
@@ -61,12 +70,12 @@ const Footer = () => {
         <div className="lp-container-narrow">
           <h2 className="lp-footer-overview-title">Site Overview</h2>
 
-          <div className="lp-footer-overview-grid">
+          <div className="lp-footer-overview-grid is-3col-nav">
             <div className="lp-footer-overview-col">
-              <h3>Practice Areas</h3>
-              <ul className="lp-footer-overview-list is-3col">
-                {AREAS_LINKS.map((item) => (
-                  <li key={item.label}>
+              <h3>Platform</h3>
+              <ul className="lp-footer-overview-list">
+                {PLATFORM_LINKS.map((item) => (
+                  <li key={item.to}>
                     <Link to={item.to}>&rsaquo; {item.label}</Link>
                   </li>
                 ))}
@@ -74,10 +83,21 @@ const Footer = () => {
             </div>
 
             <div className="lp-footer-overview-col">
-              <h3>Platform</h3>
-              <ul className="lp-footer-overview-list is-2col">
-                {GENERAL_LINKS.map((item) => (
-                  <li key={item.label}>
+              <h3>For Professionals</h3>
+              <ul className="lp-footer-overview-list">
+                {PROFESSIONAL_LINKS.map((item) => (
+                  <li key={item.to}>
+                    <Link to={item.to}>&rsaquo; {item.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="lp-footer-overview-col">
+              <h3>Resources</h3>
+              <ul className="lp-footer-overview-list">
+                {RESOURCE_LINKS.map((item) => (
+                  <li key={item.to}>
                     <Link to={item.to}>&rsaquo; {item.label}</Link>
                   </li>
                 ))}
@@ -86,17 +106,14 @@ const Footer = () => {
           </div>
 
           <nav className="lp-footer-bottom-nav" aria-label="Footer navigation">
-            <Link to="/">Home</Link>
-            <Link to="/how-it-works">How It Works</Link>
-            <Link to="/practice-areas">Practice Areas</Link>
+            <Link to="/app">App Home</Link>
+            <Link to="/find-lawyers">Find Lawyers</Link>
+            <Link to="/assistant">AI Assistant</Link>
             <Link to="/for-lawyers">For Lawyers</Link>
-            <Link to="/trust">Trust</Link>
-            <Link to="/about">About</Link>
-            <Link to="/find-lawyers">Directory</Link>
-            <Link to="/contact">Contact</Link>
+            <Link to="/trust">Trust &amp; Security</Link>
             <Link to="/faq">FAQ</Link>
-            <Link to="/terms">Terms</Link>
             <Link to="/privacy">Privacy Policy</Link>
+            <Link to="/terms">Terms of Service</Link>
             <a
               href="https://github.com/Adityaaknkar16/Legal-Reach"
               target="_blank"
@@ -108,7 +125,8 @@ const Footer = () => {
           </nav>
 
           <p className="lp-footer-legal-note">
-            LegalReach connects you with Bar-verified advocates; it does not provide legal advice itself.
+            &copy; Legal-Reach. Legal-Reach is a technology platform connecting clients with
+            independent lawyers and is not a law firm.
           </p>
         </div>
       </div>

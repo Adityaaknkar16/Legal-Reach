@@ -477,6 +477,12 @@ export const CallProvider = ({ children }) => {
         return { ok: false, error: err?.message };
       }
 
+      if (!getSocket()?.connected) {
+        stopMediaTracks(stream);
+        cleanupCall('Connection lost while preparing call.');
+        return { ok: false, error: 'Socket disconnected' };
+      }
+
       localStreamRef.current = stream;
       setLocalStream(stream);
       inviteDispatchedRef.current = false;
@@ -614,7 +620,7 @@ export const CallProvider = ({ children }) => {
 
       return { ok: true, roomId };
     },
-    [cleanupCall, emitEncryptedIce, toast, transitionCallMachine, wirePeerMediaAndLifecycle]
+    [cleanupCall, emitEncryptedIce, stopMediaTracks, toast, transitionCallMachine, wirePeerMediaAndLifecycle]
   );
 
   const acceptIncomingCall = useCallback(async (overrideAudioOnly = false) => {
@@ -686,6 +692,11 @@ export const CallProvider = ({ children }) => {
       }
     }
 
+    if (sessionRef.current.roomId !== incoming.roomId || !getSocket()?.connected) {
+      stopMediaTracks(stream);
+      return;
+    }
+
     transitionCallMachine({ type: 'ACCEPT' });
 
     const myPrivKey = identity?.keysByFp?.[identity.activeFingerprint]?.privateKey || null;
@@ -696,6 +707,11 @@ export const CallProvider = ({ children }) => {
       peerIdentityPubJwk: e2eeInfo.peerHint?.e2eePublicKey || null,
       roomId: incoming.roomId
     }).catch(() => null);
+
+    if (sessionRef.current.roomId !== incoming.roomId) {
+      stopMediaTracks(stream);
+      return;
+    }
 
     const e2eeMediaActive = Boolean(
       e2eeInfo.peerMediaCapable && localMediaCapable && sessionKeys?.mediaKey
@@ -828,7 +844,7 @@ export const CallProvider = ({ children }) => {
         // ignore stale ICE
       }
     }
-  }, [clearTimers, cleanupCall, emitEncryptedIce, toast, transitionCallMachine, wirePeerMediaAndLifecycle]);
+  }, [clearTimers, cleanupCall, emitEncryptedIce, stopMediaTracks, toast, transitionCallMachine, wirePeerMediaAndLifecycle]);
 
   const toggleRingtoneMute = useCallback(() => {
     setCallState((prev) => {

@@ -12,6 +12,7 @@ import {
   Lock
 } from 'lucide-react';
 import { API_URL } from '../config/env';
+import StairsLoader from '../components/common/StairsLoader';
 import '../styles/AuthTheme.css';
 
 const ForgotPassword = () => {
@@ -100,10 +101,10 @@ const ForgotPassword = () => {
           <div className="lr-auth-badge-circle">
             <KeyRound size={24} />
           </div>
-          <h1 className="lr-auth-heading">Reset Your Password</h1>
+          <h1 className="lr-auth-heading">Reset your password</h1>
           <p className="lr-auth-sub">
             {step === 1
-              ? "Enter your registered email and we'll send an OTP to reset your password."
+              ? "Enter the email associated with your account and we'll send you a reset link."
               : `Enter the 6-digit code sent to ${email} and choose a new password.`}
           </p>
         </div>
@@ -140,8 +141,11 @@ const ForgotPassword = () => {
               </div>
             </div>
 
-            <button type="submit" className="lr-auth-submit" disabled={loading}>
-              {loading ? 'Sending Code...' : 'Send Verification Code'}
+            <button type="submit" className="btn fx-97 is-solid is-block" disabled={loading}>
+              <span className="btn-label">
+                {loading && <StairsLoader size="xs" decorative />}
+                <span>{loading ? 'Sending Code...' : 'Send Verification Code'}</span>
+              </span>
             </button>
           </form>
         ) : (
@@ -200,18 +204,21 @@ const ForgotPassword = () => {
               </div>
             </div>
 
-            <button type="submit" className="lr-auth-submit" disabled={loading}>
-              {loading ? 'Updating Password...' : 'Reset Password'}
+            <button type="submit" className="btn fx-97 is-solid is-block" disabled={loading}>
+              <span className="btn-label">
+                {loading && <StairsLoader size="xs" decorative />}
+                <span>{loading ? 'Updating Password...' : 'Reset Password'}</span>
+              </span>
             </button>
 
             <div style={{ textAlign: 'center' }}>
               <button
                 type="button"
-                className="lr-auth-resend-btn"
+                className="btn fx-97 is-sm"
                 onClick={handleSendOtp}
                 disabled={loading}
               >
-                Didn&apos;t receive the code? Resend OTP
+                <span className="btn-label">Resend OTP</span>
               </button>
             </div>
           </form>

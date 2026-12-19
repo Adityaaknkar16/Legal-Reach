@@ -5,13 +5,14 @@ import {
   BookOpen,
   FileText,
   RotateCcw,
-  Scale,
   Send,
   ShieldCheck,
   X
 } from 'lucide-react';
 import { useLegalAssistant } from '../components/assistant/useLegalAssistant';
 import AssistantTranscript from '../components/assistant/AssistantTranscript';
+import StairsLoader from '../components/common/StairsLoader';
+import BrandCrest from '../components/common/BrandCrest';
 import '../components/assistant/AssistantShared.css';
 import './AssistantPage.css';
 
@@ -35,7 +36,7 @@ const AssistantPage = () => {
   const [docModal, setDocModal] = useState(null);
 
   useEffect(() => {
-    document.title = 'Legal Reference Assistant | LegalReach';
+    document.title = 'Legal-Reach AI Assistant | Legal-Reach';
   }, []);
 
   useEffect(() => {
@@ -89,11 +90,12 @@ const AssistantPage = () => {
   };
 
   const modeBadgeLabel =
-    providerMode === 'gemini-hybrid'
-      ? 'Hybrid Gemini RAG'
-      : providerMode === 'openai-hybrid'
-        ? 'Hybrid OpenAI RAG'
-        : 'Indexed Legal RAG';
+    providerMode === 'gemini-hybrid' ||
+    providerMode === 'gemini-rag' ||
+    providerMode === 'openai-hybrid' ||
+    providerMode === 'openai-rag'
+      ? 'AI Legal Guide'
+      : 'Indian Law Index';
 
   return (
     <main className="lra-page" id="main-content" tabIndex={-1}>
@@ -101,12 +103,12 @@ const AssistantPage = () => {
         <div className="lra-shell lra-hero-inner">
           <div>
             <span className="lra-eyebrow">
-              <Scale size={13} aria-hidden="true" />
+              <BrandCrest size={22} fallback="scale" />
               General Legal Reference &middot; Not Legal Advice
             </span>
-            <h1 className="lra-hero-title">Legal Reference Assistant</h1>
+            <h1 className="lra-hero-title">Legal-Reach AI Assistant</h1>
             <p className="lra-hero-sub">
-              Search statutory background, procedural deadlines, and preparation checklists across Indian practice areas before you book a consultation.
+              Ask questions in plain language and get context grounded in the Constitution of India.
             </p>
           </div>
 
@@ -184,7 +186,8 @@ const AssistantPage = () => {
             <div className="lra-side-note">
               <ShieldCheck size={16} aria-hidden="true" />
               <p>
-                LegalReach connects you with Bar-verified advocates; it does not provide legal advice itself. Answers cite the Constitution of India and public statutes for orientation only.
+                Informational only — grounded in the Constitution of India. Always consult a verified
+                lawyer on Legal-Reach for formal legal advice.
               </p>
             </div>
           </aside>
@@ -231,7 +234,7 @@ const AssistantPage = () => {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask about the Constitution of India (e.g., Article 21, Art. 32 writs, Preamble) or legal issues (RERA, Sec. 138, UPI scam)..."
+                placeholder="Ask a question about constitutional provisions or your legal situation..."
                 maxLength={1200}
                 disabled={loading}
               />
@@ -241,11 +244,14 @@ const AssistantPage = () => {
                 </span>
                 <button
                   type="submit"
-                  className="lra-send-btn"
+                  className="btn fx-97 is-solid"
                   disabled={loading || input.trim().length < 2}
                 >
-                  <span>{loading ? 'Searching...' : 'Ask Assistant'}</span>
-                  <Send size={15} aria-hidden="true" />
+                  <span className="btn-label">
+                    {loading && <StairsLoader size="xs" decorative />}
+                    <span>{loading ? 'Searching...' : 'Ask Assistant'}</span>
+                    {!loading && <Send size={15} aria-hidden="true" />}
+                  </span>
                 </button>
               </div>
             </form>
@@ -267,7 +273,7 @@ const AssistantPage = () => {
             <div className="lra-modal-head">
               <div>
                 <h2 className="lra-modal-title">{docModal.title}</h2>
-                <p className="lra-modal-sub">Indexed Reference Document for LegalReach RAG</p>
+                <p className="lra-modal-sub">Official Reference Document · LegalReach Legal Guide</p>
               </div>
               <button
                 type="button"
@@ -280,7 +286,14 @@ const AssistantPage = () => {
             </div>
             <div className="lra-modal-body">
               {docModal.loading ? (
-                <p className="lra-modal-status">Loading source document...</p>
+                <div style={{ display: 'flex', justifyContent: 'center', padding: '44px 16px' }}>
+                  <StairsLoader
+                    size="lg"
+                    direction="column"
+                    color="#8c1d1e"
+                    label="Loading source document..."
+                  />
+                </div>
               ) : docModal.error ? (
                 <p className="lra-modal-error">{docModal.error}</p>
               ) : (

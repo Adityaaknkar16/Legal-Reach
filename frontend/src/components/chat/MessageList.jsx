@@ -2,7 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import { MessageSquare } from 'lucide-react';
 import MessageBubble from './MessageBubble';
 import TypingIndicator from './TypingIndicator';
-import { ChatHistorySkeleton } from '../Skeleton';
+import { ChatHistorySkeleton, StairsLoader } from '../Skeleton';
 
 const getDateLabel = (iso) => {
   const date = new Date(iso);
@@ -82,8 +82,8 @@ const MessageList = ({
   return (
     <div ref={panelRef} className="lr-messages-panel" onScroll={handleScroll}>
       {loadingMore && (
-        <div role="status" style={{ textAlign: 'center', fontSize: '12px', color: 'var(--lr-grey-500)', padding: '6px' }}>
-          Loading earlier messages...
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 6px' }}>
+          <StairsLoader size="sm" color="var(--lr-green, #8c1d1e)" label="Loading earlier messages..." />
         </div>
       )}
 

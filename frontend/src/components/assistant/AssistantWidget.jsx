@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Maximize2, RotateCcw, Scale, Send, X } from 'lucide-react';
+import { Maximize2, RotateCcw, Send, X } from 'lucide-react';
 import { useLegalAssistant } from './useLegalAssistant';
 import AssistantTranscript from './AssistantTranscript';
+import StairsLoader from '../common/StairsLoader';
+import BrandCrest from '../common/BrandCrest';
 import './AssistantShared.css';
 import './AssistantWidget.css';
 
@@ -65,12 +67,10 @@ const AssistantDrawer = ({ onClose, onExpand }) => {
     >
       <header className="lra-widget-head">
         <div className="lra-widget-title-wrap">
-          <span className="lra-widget-mark" aria-hidden="true">
-            <Scale size={15} />
-          </span>
+          <BrandCrest size={32} fallback="scale" />
           <div>
             <h2 className="lra-widget-title">Legal Assistant</h2>
-            <p className="lra-widget-sub">General legal RAG &middot; Not legal advice</p>
+            <p className="lra-widget-sub">Indian legal reference &middot; Not legal advice</p>
           </div>
         </div>
 
@@ -155,9 +155,9 @@ const AssistantDrawer = ({ onClose, onExpand }) => {
           type="submit"
           className="lra-widget-send"
           disabled={loading || input.trim().length < 2}
-          aria-label="Send question"
+          aria-label={loading ? 'Searching legal references' : 'Send question'}
         >
-          <Send size={15} />
+          {loading ? <StairsLoader size="xs" decorative /> : <Send size={15} />}
         </button>
       </form>
     </section>
@@ -194,7 +194,7 @@ const AssistantWidget = () => {
         aria-expanded={open}
         aria-label={open ? 'Close Legal Assistant' : 'Open Legal Assistant'}
       >
-        <Scale size={17} aria-hidden="true" />
+        <BrandCrest size={24} fallback="scale" />
         <span>{open ? 'Close Assistant' : 'Legal Assistant'}</span>
       </button>
     </div>

@@ -56,6 +56,7 @@ const messageSchema = new mongoose.Schema({
   authTag: { type: String },
   isEncrypted: { type: Boolean, default: true },
   isE2EE: { type: Boolean, default: false },
+  envVersion: { type: Number, default: 1 },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }
 }, {

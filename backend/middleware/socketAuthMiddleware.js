@@ -13,7 +13,7 @@ export const socketAuthMiddleware = async (socket, next) => {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id).select(
-      '-password -otp -otpExpires -otpAttempts -otpLastSentAt'
+      '-password -otp -otpExpires -otpAttempts -otpLastSentAt -aadhaarNumber -panNumber -__v'
     );
 
     if (!user) {

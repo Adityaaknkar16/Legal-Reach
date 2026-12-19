@@ -1,12 +1,14 @@
 import express from 'express';
 import CaseDocument from '../models/CaseDocument.js';
 import Message from '../models/Message.js';
+import ChatEnvironment from '../models/ChatEnvironment.js';
 import User from '../models/user.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { vaultUpload } from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 import fs from 'fs';
-import { isValidId, canCommunicate, sanitizeText } from '../socket/authz.js';
+import { isValidId, canCommunicate, sanitizeText, getConversationId } from '../socket/authz.js';
+import { decryptMessageObjectWithChatEnv } from '../utils/chatVaultCrypto.js';
 
 const router = express.Router();
 const ALLOWED_CATEGORIES = new Set(['petition', 'evidence', 'notice', 'contract', 'id_proof', 'other']);
@@ -101,19 +103,33 @@ router.get('/my-documents', protect, async (req, res) => {
       .populate('sharedWith', 'name email role')
       .sort({ createdAt: -1 });
 
-    // Fetch non-deleted unencrypted chat attachments (E2EE .lrenc blobs require per-thread keys)
-    const chatFiles = await Message.find({
-      $or: [{ sender: myId }, { receiver: myId }],
-      fileUrl: { $exists: true, $ne: null },
-      deletedAt: null,
-      isE2EE: { $ne: true }
-    })
-      .populate('sender', 'name email role')
-      .populate('receiver', 'name email role')
-      .sort({ createdAt: -1 });
+    // Also fetch unencrypted plain chat attachments (skip E2EE ciphertext) and decrypt at-rest storage wrapper
+    const [chatFiles, chatEnvs] = await Promise.all([
+      Message.find({
+        $or: [{ sender: myId }, { receiver: myId }],
+        fileUrl: { $exists: true, $ne: null },
+        deletedAt: null,
+        isE2EE: { $ne: true }
+      })
+        .populate('sender', 'name email role')
+        .populate('receiver', 'name email role')
+        .sort({ createdAt: -1 }),
+      ChatEnvironment.find({ participants: myId })
+    ]);
+
+    const envMap = new Map();
+    chatEnvs.forEach((e) => {
+      if (e?.conversationId) envMap.set(e.conversationId, e);
+    });
 
     // Format plain chat files as vault items, skipping legacy client-encrypted ciphertext blobs
     const formattedChatDocs = chatFiles
+      .map((doc) => {
+        const obj = doc.toObject();
+        const convId = obj.conversationId || getConversationId(obj.sender?._id || obj.sender, obj.receiver?._id || obj.receiver);
+        const envDoc = envMap.get(convId);
+        return envDoc ? decryptMessageObjectWithChatEnv(obj, envDoc) : obj;
+      })
       .filter((msg) => {
         const url = String(msg.fileUrl || '');
         const name = String(msg.fileName || '');

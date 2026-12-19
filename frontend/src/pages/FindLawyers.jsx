@@ -14,13 +14,13 @@ import {
   X,
   RotateCw
 } from 'lucide-react';
-import { LawyerCardSkeleton } from '../components/Skeleton';
+import { LawyerCardSkeleton, StairsLoader } from '../components/Skeleton';
 import CustomSelect from '../components/common/CustomSelect';
 import { API_URL } from '../config/env';
 import './FindLawyers.css';
 
 const SPECIALIZATIONS = [
-  'All Specializations',
+  'All Practice Areas',
   'Criminal Defense',
   'Family Law',
   'Corporate Law',
@@ -35,12 +35,25 @@ const SPECIALIZATIONS = [
 ];
 
 const QUICK_PILLS = [
-  'All Specializations',
+  'All Practice Areas',
   'Criminal Defense',
   'Family Law',
   'Corporate Law',
   'Property Law',
   'Civil Litigation'
+];
+
+const EXPERIENCE_LEVELS = [
+  { value: 'all', label: 'All Experience' },
+  { value: '1', label: '1+ Years' },
+  { value: '5', label: '5+ Years' },
+  { value: '10', label: '10+ Years' }
+];
+
+const AVAILABILITY_OPTIONS = [
+  { value: 'all', label: 'All Availability' },
+  { value: 'consult-ready', label: 'Chat & Video Ready' },
+  { value: 'chambers', label: 'In-Person Chambers Listed' }
 ];
 
 const parseExperienceYears = (val) => {
@@ -74,6 +87,12 @@ const FindLawyers = () => {
   const [selectedSpecialization, setSelectedSpecialization] = useState(
     () => searchParams.get('specialization') || location.state?.filterSpecialization || ''
   );
+  const [experienceFilter, setExperienceFilter] = useState(
+    () => searchParams.get('exp') || 'all'
+  );
+  const [availabilityFilter, setAvailabilityFilter] = useState(
+    () => searchParams.get('availability') || 'all'
+  );
   const [sortBy, setSortBy] = useState(() => searchParams.get('sort') || 'recommended');
 
   useEffect(() => {
@@ -96,15 +115,21 @@ const FindLawyers = () => {
     const next = new URLSearchParams();
     if (debouncedName.trim()) next.set('q', debouncedName.trim());
     if (debouncedCity.trim()) next.set('city', debouncedCity.trim());
-    if (selectedSpecialization && selectedSpecialization !== 'All Specializations') {
+    if (selectedSpecialization && selectedSpecialization !== 'All Practice Areas' && selectedSpecialization !== 'All Specializations') {
       next.set('specialization', selectedSpecialization);
+    }
+    if (experienceFilter && experienceFilter !== 'all') {
+      next.set('exp', experienceFilter);
+    }
+    if (availabilityFilter && availabilityFilter !== 'all') {
+      next.set('availability', availabilityFilter);
     }
     if (sortBy && sortBy !== 'recommended') {
       next.set('sort', sortBy);
     }
     setSearchParams(next, { replace: true });
     setVisibleCount(PAGE_CHUNK_SIZE);
-  }, [debouncedName, debouncedCity, selectedSpecialization, sortBy, setSearchParams]);
+  }, [debouncedName, debouncedCity, selectedSpecialization, experienceFilter, availabilityFilter, sortBy, setSearchParams]);
 
   useEffect(() => {
     if (!location.state) return;
@@ -155,6 +180,8 @@ const FindLawyers = () => {
     setDebouncedName('');
     setDebouncedCity('');
     setSelectedSpecialization('');
+    setExperienceFilter('all');
+    setAvailabilityFilter('all');
     setSortBy('recommended');
   };
 
@@ -163,12 +190,17 @@ const FindLawyers = () => {
       debouncedCity.trim() ||
       searchName.trim() ||
       searchCity.trim() ||
-      (selectedSpecialization && selectedSpecialization !== 'All Specializations')
+      experienceFilter !== 'all' ||
+      availabilityFilter !== 'all' ||
+      (selectedSpecialization &&
+        selectedSpecialization !== 'All Practice Areas' &&
+        selectedSpecialization !== 'All Specializations')
   );
 
   const filteredLawyers = useMemo(() => {
     const q = debouncedName.trim().toLowerCase();
     const cityQ = debouncedCity.trim().toLowerCase();
+    const minExp = experienceFilter !== 'all' ? parseInt(experienceFilter, 10) : 0;
 
     const list = lawyers.filter((lawyer) => {
       const nameStr = (lawyer.name || '').toLowerCase();
@@ -178,9 +210,15 @@ const FindLawyers = () => {
       const matchesCity = !cityQ || (lawyer.city || '').toLowerCase().includes(cityQ);
       const matchesSpec =
         !selectedSpecialization ||
+        selectedSpecialization === 'All Practice Areas' ||
         selectedSpecialization === 'All Specializations' ||
         lawyer.specialization === selectedSpecialization;
-      return matchesQuery && matchesCity && matchesSpec;
+      const matchesExp = !minExp || parseExperienceYears(lawyer.experience) >= minExp;
+      const matchesAvailability =
+        availabilityFilter === 'all' ||
+        availabilityFilter === 'consult-ready' ||
+        (availabilityFilter === 'chambers' && Boolean(lawyer.officeAddress || lawyer.city));
+      return matchesQuery && matchesCity && matchesSpec && matchesExp && matchesAvailability;
     });
 
     if (sortBy === 'experience') {
@@ -192,7 +230,15 @@ const FindLawyers = () => {
       return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     }
     return list;
-  }, [lawyers, debouncedName, debouncedCity, selectedSpecialization, sortBy]);
+  }, [
+    lawyers,
+    debouncedName,
+    debouncedCity,
+    selectedSpecialization,
+    experienceFilter,
+    availabilityFilter,
+    sortBy
+  ]);
 
   const displayedLawyers = useMemo(
     () => filteredLawyers.slice(0, visibleCount),
@@ -228,17 +274,19 @@ const FindLawyers = () => {
             <span className="lr-find-eyebrow-dot" aria-hidden="true" />
             <span>Bar-Verified Advocate Directory</span>
           </div>
-          <h1 className="lr-find-title">Find the Right Lawyer for Your Case</h1>
+          <h1 className="lr-find-title">Find verified legal counsel.</h1>
           <p className="lr-find-subtitle">
-            Browse verified legal specialists by practice area, experience, and city. View full
-            credentials and start private encrypted consultations.
+            Filter by practice area, experience, and availability to connect with the right specialist
+            for your matter.
           </p>
 
           <div className="lr-find-quick-pills" role="group" aria-label="Quick specialty filters">
             {QUICK_PILLS.map((spec) => {
               const active =
-                (spec === 'All Specializations' &&
-                  (!selectedSpecialization || selectedSpecialization === 'All Specializations')) ||
+                (spec === 'All Practice Areas' &&
+                  (!selectedSpecialization ||
+                    selectedSpecialization === 'All Practice Areas' ||
+                    selectedSpecialization === 'All Specializations')) ||
                 selectedSpecialization === spec;
               return (
                 <button
@@ -246,7 +294,7 @@ const FindLawyers = () => {
                   type="button"
                   className={`lr-quick-pill ${active ? 'is-active' : ''}`}
                   onClick={() =>
-                    setSelectedSpecialization(spec === 'All Specializations' ? '' : spec)
+                    setSelectedSpecialization(spec === 'All Practice Areas' ? '' : spec)
                   }
                 >
                   {spec}
@@ -270,7 +318,7 @@ const FindLawyers = () => {
             </div>
 
             <div className="lr-filter-group">
-              <label htmlFor="lr-filter-name">Lawyer Name or Keyword</label>
+              <label htmlFor="lr-filter-name">Search</label>
               <div className="lr-input-with-icon">
                 <Search size={16} className="lr-input-icon" aria-hidden="true" />
                 <input
@@ -278,7 +326,7 @@ const FindLawyers = () => {
                   id="lr-filter-name"
                   data-shortcut-search="true"
                   type="text"
-                  placeholder="Enter name or specialty... (Ctrl+K)"
+                  placeholder="Search by name, practice area, or keyword..."
                   value={searchName}
                   onChange={(e) => setSearchName(e.target.value)}
                   className="lr-find-input"
@@ -302,29 +350,53 @@ const FindLawyers = () => {
             </div>
 
             <div className="lr-filter-group">
-              <label htmlFor="lr-filter-spec">Specialization</label>
+              <label htmlFor="lr-filter-spec">Practice Area</label>
               <CustomSelect
                 id="lr-filter-spec"
                 name="specialization"
-                value={selectedSpecialization || 'All Specializations'}
+                value={selectedSpecialization || 'All Practice Areas'}
                 options={SPECIALIZATIONS}
                 onChange={(e) =>
                   setSelectedSpecialization(
-                    e.target.value === 'All Specializations' ? '' : e.target.value
+                    e.target.value === 'All Practice Areas' ? '' : e.target.value
                   )
                 }
-                ariaLabel="Filter by specialization"
+                ariaLabel="Filter by practice area"
               />
             </div>
 
             <div className="lr-filter-group">
-              <label htmlFor="lr-filter-sort">Sort Results</label>
+              <label htmlFor="lr-filter-exp">Experience Level</label>
+              <CustomSelect
+                id="lr-filter-exp"
+                name="experienceFilter"
+                value={experienceFilter}
+                options={EXPERIENCE_LEVELS}
+                onChange={(e) => setExperienceFilter(e.target.value)}
+                ariaLabel="Filter by experience level"
+              />
+            </div>
+
+            <div className="lr-filter-group">
+              <label htmlFor="lr-filter-availability">Availability</label>
+              <CustomSelect
+                id="lr-filter-availability"
+                name="availabilityFilter"
+                value={availabilityFilter}
+                options={AVAILABILITY_OPTIONS}
+                onChange={(e) => setAvailabilityFilter(e.target.value)}
+                ariaLabel="Filter by availability"
+              />
+            </div>
+
+            <div className="lr-filter-group">
+              <label htmlFor="lr-filter-sort">Sort by</label>
               <CustomSelect
                 id="lr-filter-sort"
                 name="sortBy"
                 value={sortBy}
                 options={[
-                  { value: 'recommended', label: 'Recommended' },
+                  { value: 'recommended', label: 'Sort by: Recommended' },
                   { value: 'experience', label: 'Most Experienced' },
                   { value: 'name', label: 'Name (A–Z)' }
                 ]}
@@ -336,10 +408,10 @@ const FindLawyers = () => {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="lr-clear-filters-btn lr-tap-target"
+              className="btn fx-97 is-ink is-block is-sm"
               disabled={!hasActiveFilters && sortBy === 'recommended'}
             >
-              Clear all
+              <span className="btn-label">Clear all</span>
             </button>
           </aside>
 
@@ -390,14 +462,42 @@ const FindLawyers = () => {
                     </button>
                   </span>
                 )}
-                {selectedSpecialization && selectedSpecialization !== 'All Specializations' && (
+                {selectedSpecialization &&
+                  selectedSpecialization !== 'All Practice Areas' &&
+                  selectedSpecialization !== 'All Specializations' && (
                   <span className="lr-active-chip">
                     {selectedSpecialization}
                     <button
                       type="button"
                       className="lr-chip-remove"
                       onClick={() => setSelectedSpecialization('')}
-                      aria-label="Remove specialization filter"
+                      aria-label="Remove practice area filter"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
+                {experienceFilter !== 'all' && (
+                  <span className="lr-active-chip">
+                    {experienceFilter}+ Years
+                    <button
+                      type="button"
+                      className="lr-chip-remove"
+                      onClick={() => setExperienceFilter('all')}
+                      aria-label="Remove experience filter"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
+                {availabilityFilter !== 'all' && (
+                  <span className="lr-active-chip">
+                    {availabilityFilter === 'chambers' ? 'In-Person Chambers' : 'Chat & Video Ready'}
+                    <button
+                      type="button"
+                      className="lr-chip-remove"
+                      onClick={() => setAvailabilityFilter('all')}
+                      aria-label="Remove availability filter"
                     >
                       <X size={13} />
                     </button>
@@ -408,11 +508,17 @@ const FindLawyers = () => {
 
             {loading ? (
               <>
-                {wakingUp && (
-                  <p className="lr-waking-note" role="status" style={{ margin: '0 0 12px', fontSize: '13.5px', color: '#55605a' }}>
-                    Waking up the LegalReach server — this can take ~40s on first visit...
-                  </p>
-                )}
+                <div className="lr-loading-banner" role="status">
+                  <StairsLoader
+                    size="md"
+                    color="#8c1d1e"
+                    label={
+                      wakingUp
+                        ? 'Waking up the LegalReach server — this can take ~40s on first visit...'
+                        : 'Loading verified advocates...'
+                    }
+                  />
+                </div>
                 <LawyerCardSkeleton count={6} />
               </>
             ) : fetchError ? (
@@ -423,8 +529,10 @@ const FindLawyers = () => {
                 <h3>Could not load directory</h3>
                 <p>{fetchError}</p>
                 <div className="lr-empty-actions">
-                  <button type="button" onClick={fetchLawyers} className="lr-empty-btn-primary">
-                    <RotateCw size={15} /> Retry
+                  <button type="button" onClick={fetchLawyers} className="btn fx-97 is-solid">
+                    <span className="btn-label">
+                      <RotateCw size={15} /> Retry
+                    </span>
                   </button>
                 </div>
               </div>
@@ -436,26 +544,14 @@ const FindLawyers = () => {
                 <h3>
                   {lawyers.length === 0
                     ? 'No verified advocates listed yet'
-                    : 'No advocates match your filters'}
+                    : 'No lawyers matched your current filters'}
                 </h3>
                 <p>
                   {lawyers.length === 0
                     ? 'Approved advocates appear here after Admin verification. You can apply as a lawyer or check back shortly.'
-                    : 'Try clearing a filter, broadening your city, or switching to All Specializations.'}
+                    : 'No lawyers matched your current filters. Try broadening your search or ask our AI Legal Assistant to help clarify which specialty you need.'}
                 </p>
                 <div className="lr-empty-actions">
-                  {searchCity.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchCity('');
-                        setDebouncedCity('');
-                      }}
-                      className="lr-empty-btn-primary lr-tap-target"
-                    >
-                      Show all cities instead
-                    </button>
-                  )}
                   {hasActiveFilters && (
                     <button
                       type="button"
@@ -465,8 +561,11 @@ const FindLawyers = () => {
                       Clear all
                     </button>
                   )}
+                  <Link to="/assistant" className="lr-empty-btn-secondary lr-tap-target">
+                    Ask AI Legal Assistant
+                  </Link>
                   <Link to="/lawyer-register" className="lr-empty-btn-secondary lr-tap-target">
-                    Register as an Advocate
+                    Join as a Lawyer
                   </Link>
                 </div>
               </div>
@@ -498,7 +597,7 @@ const FindLawyers = () => {
                               {lawyer.specialization || 'General Practice'}
                             </span>
                             <span className="lr-bar-verified-badge">
-                              <ShieldCheck size={12} /> Verified
+                              <ShieldCheck size={12} /> Verified Profile
                             </span>
                           </div>
                         </div>
@@ -540,12 +639,22 @@ const FindLawyers = () => {
                       <p className="lr-advocate-bio">
                         {lawyer.bio
                           ? lawyer.bio
-                          : 'Available for confidential consultation, case document review, and live WebRTC sessions.'}
+                          : 'Available for confidential consultation, case document review, and live voice or video calls.'}
                       </p>
 
-                      <Link to={`/lawyer/${lawyer._id}`} className="lr-advocate-cta lr-tap-target">
-                        View Full Profile <ArrowRight size={15} />
-                      </Link>
+                      <div className="lr-advocate-card-actions">
+                        <Link to={`/lawyer/${lawyer._id}`} className="btn fx-97 is-ink is-sm">
+                          <span className="btn-label">View Profile</span>
+                        </Link>
+                        <Link
+                          to={`/lawyer/${lawyer._id}#request-consultation`}
+                          className="btn fx-97 is-solid is-sm"
+                        >
+                          <span className="btn-label">
+                            Request Consultation <ArrowRight size={14} />
+                          </span>
+                        </Link>
+                      </div>
                     </article>
                   );
                 })}
@@ -553,14 +662,16 @@ const FindLawyers = () => {
                 {hasMoreResults && (
                   <div ref={sentinelRef} className="lr-find-loading-row" role="status">
                     {loadingMore ? (
-                      <span>Loading more advocates...</span>
+                      <StairsLoader size="sm" color="#8c1d1e" label="Loading more advocates..." />
                     ) : (
                       <button
                         type="button"
-                        className="lr-empty-btn-secondary lr-tap-target"
+                        className="btn fx-97 is-ink is-sm"
                         onClick={() => setVisibleCount((prev) => prev + PAGE_CHUNK_SIZE)}
                       >
-                        Load more ({filteredLawyers.length - displayedLawyers.length} remaining)
+                        <span className="btn-label">
+                          Load more ({filteredLawyers.length - displayedLawyers.length} remaining)
+                        </span>
                       </button>
                     )}
                   </div>

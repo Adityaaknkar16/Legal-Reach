@@ -14,7 +14,7 @@ import {
   FileCheck2,
   FolderOpen
 } from 'lucide-react';
-import { VaultSkeleton } from './Skeleton';
+import { VaultSkeleton, StairsLoader } from './Skeleton';
 import CustomSelect from './common/CustomSelect';
 import { API_URL } from '../config/env';
 import './CaseDocumentsVault.css';
@@ -191,10 +191,13 @@ const CaseDocumentsVault = ({ currentUserId }) => {
           <p>Secure cloud repository for case files, petitions, contracts, and consultation evidence</p>
         </div>
         <button 
+          type="button"
           onClick={() => setShowUploadModal(true)} 
-          className="btn-upload-vault"
+          className="btn fx-97 is-solid is-sm"
         >
-          <UploadCloud size={18} /> + Upload to Vault
+          <span className="btn-label">
+            <UploadCloud size={17} /> Upload to Vault
+          </span>
         </button>
       </div>
 
@@ -239,10 +242,10 @@ const CaseDocumentsVault = ({ currentUserId }) => {
           <p>
             {searchQuery || filterCategory !== 'all' 
               ? 'No documents match your search filters.' 
-              : 'Upload petitions, contracts, notices, and evidence to keep your legal matters organized.'}
+              : 'Your Case Documents Vault is empty. Upload PDFs, notices, or agreements to keep them ready for your lawyer.'}
           </p>
-          <button onClick={() => setShowUploadModal(true)} className="btn-primary">
-            Upload Your First Document
+          <button type="button" onClick={() => setShowUploadModal(true)} className="btn fx-97 is-solid">
+            <span className="btn-label">Upload Your First Document</span>
           </button>
         </div>
       ) : (
@@ -402,16 +405,19 @@ const CaseDocumentsVault = ({ currentUserId }) => {
                 <button 
                   type="button" 
                   onClick={() => setShowUploadModal(false)}
-                  className="btn-cancel"
+                  className="btn fx-97 is-ink is-sm"
                 >
-                  Cancel
+                  <span className="btn-label">Cancel</span>
                 </button>
                 <button 
                   type="submit" 
-                  className="btn-submit"
+                  className="btn fx-97 is-solid is-sm"
                   disabled={uploading}
                 >
-                  {uploading ? 'Encrypting & Uploading...' : 'Upload to Vault'}
+                  <span className="btn-label">
+                    {uploading && <StairsLoader size="xs" decorative />}
+                    <span>{uploading ? 'Encrypting & Uploading...' : 'Upload to Vault'}</span>
+                  </span>
                 </button>
               </div>
             </form>
